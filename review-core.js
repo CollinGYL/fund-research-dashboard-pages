@@ -31,6 +31,26 @@
   if(spanDays>160)return `${date.slice(0,7)} · Q${Math.ceil(Number(date.slice(5,7))/3)}`;
   return date.slice(5,10);
  }
+ function quarterSlots(dates) {
+  if (!dates.length) return [];
+  const groups = new Map();
+  dates.forEach((date, index) => {
+   const time = /^\d{4}-\d{2}-\d{2}$/.test(date) ? Date.parse(date) : NaN;
+   if (!Number.isFinite(time) || new Date(time).toISOString().slice(0,10) !== date || (index && date <= dates[index-1])) throw Error('季度图报告日须有效、唯一且递增');
+   const quarter = Number(date.slice(0,4)) * 4 + Math.floor((Number(date.slice(5,7)) - 1) / 3);
+   if (!groups.has(quarter)) groups.set(quarter, []);
+   groups.get(quarter).push(index);
+  });
+  const quarters = [...groups.keys()], first = quarters[0], count = quarters.at(-1) - first + 1;
+  const slots = [];
+  for (let offset = 0; offset < count; offset++) {
+   const quarter = first + offset, label = Math.floor(quarter / 4) + ' Q' + (quarter % 4 + 1);
+   const indices = groups.get(quarter) || [null];
+   indices.forEach((index, i) => slots.push({index, label,
+    start:(offset + i / indices.length) / count, end:(offset + (i + 1) / indices.length) / count}));
+  }
+  return slots;
+ }
  // Report snapshots are separate columns: null is never an interpolated zero.
  function stackColumns(dates,values,{left=0,right=1,maxWidth=18}={}){
   if(dates.length!==values.length)throw Error('堆积图日期与数值行数不一致');
@@ -80,7 +100,7 @@
   segments.forEach(s=>{s.start=s.reports[0].date;s.end=s.reports.at(-1).date;});
   return {reports,segments,order};
  }
- root.ReviewCore={matches,normalize,scale,dateLabel,stackColumns,stackAreas};
+ root.ReviewCore={matches,normalize,scale,dateLabel,quarterSlots,stackColumns,stackAreas};
  if(typeof module!=='undefined')module.exports=root.ReviewCore;
 })(typeof window==='undefined'?globalThis:window);
 (function(root){

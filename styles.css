@@ -2656,3 +2656,25 @@ body[data-list-view="portfolio"] .industry-filter-heading{min-width:210px}body[d
  body.workbench.warm-workbench .fund-compare-select:has(input:checked)::after{content:'已选'}
  body.workbench.warm-workbench .research-decision-metrics small,body.workbench.warm-workbench .research-freshness span{font-size:13px;color:#526158}
 }
+
+
+/* Quarterly allocation snapshots. Keep the readout inside its own panel. */
+.asset-stack-shell { position: relative; min-width: 0; }
+.asset-stack-shell .asset-allocation-chart-wrap { overflow: visible; }
+.asset-stack-shell .asset-allocation-chart { width: 100%; min-width: 0; }
+.asset-area-repo { fill: #986993; }
+.asset-allocation-legend .asset-area-repo::before { background: #986993; }
+.asset-allocation-legend .asset-gap-key::before { background: repeating-linear-gradient(135deg,#d7d1c6 0 1px,transparent 1px 4px); border: 1px solid #d7d1c6; }
+.asset-stack-shell .asset-allocation-hover-card { box-sizing: border-box; width: max-content; min-width: 0; max-width: calc(100% - 10px); top: 8px; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 3px 12px; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.asset-stack-shell .asset-allocation-hover-card strong,
+.asset-stack-shell .asset-allocation-hover-card span:last-child { grid-column: 1 / -1; }
+.asset-stack-shell .asset-allocation-hover-card span:last-child { color: #56524d; }
+@media (max-width: 760px) {
+ .asset-stack-shell .asset-allocation-chart-wrap::before { display: none; }
+ .asset-stack-shell .asset-allocation-hover-card { position: static; transform: none; margin: 5px 0 0; width: 100%; max-width: 100%; }
+ .asset-stack-shell .asset-allocation-chart .chart-axis-label { font-size: 20px !important; }
+ .asset-stack-shell .chart-axis-date:nth-of-type(even):not(:last-of-type) { visibility: hidden; }
+}
+@media (max-width: 480px) {
+ .asset-stack-shell .asset-allocation-chart .chart-axis-label { font-size: 27px !important; }
+}

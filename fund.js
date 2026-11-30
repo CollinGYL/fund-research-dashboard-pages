@@ -1844,82 +1844,121 @@ function normalizedAssetAllocation(item) {
   return result;
 }
 
+const assetAllocationLayers = [
+  {key:"stock", label:"股票"}, {key:"bond", label:"债券"}, {key:"fund", label:"基金投资"},
+  {key:"cash", label:"现金"}, {key:"repo", label:"买入返售"}, {key:"other", label:"其他资产"},
+];
+
+function assetAllocationPeriods(history) {
+  const rows = displayAssetHistory(history).map(normalizedAssetAllocation);
+  return ReviewCore.quarterSlots(rows.map(row => row.report_date)).map(slot => ({
+    ...slot, row: slot.index === null ? null : rows[slot.index],
+  }));
+}
+
 function renderAssetAllocationAreaChart(history = []) {
-  if (history.length < 2) return '<p class="empty-copy">资产配置历史不足。</p>';
-  const data = displayAssetHistory(history).map(normalizedAssetAllocation);
-  const width = 920;
-  const height = 350;
-  const margin = { top: 28, right: 28, bottom: 48, left: 58 };
-  const plotBottom = height - margin.bottom;
-  const times = data.map(item => Date.parse(item.report_date));
-  const x = index => margin.left + (times[index] - times[0]) / (times.at(-1) - times[0] || 1) * (width - margin.left - margin.right);
-  const axis=ReviewCore.scale([1,...data.flatMap(d=>[d.total,d.leverage]).filter(Number.isFinite)]);
-  const y = (value) => margin.top + (1-value/axis.max)*(plotBottom-margin.top);
-  const layers = [
-    { key: "stock", label: "股票", className: "asset-area-stock" },
-    { key: "bond", label: "债券", className: "asset-area-bond" },
-    { key: "fund", label: "基金投资", className: "asset-area-fund" },
-    { key: "cash", label: "现金", className: "asset-area-cash" },
-    { key: "repo", label: "买入返售", className: "asset-area-repo", color: "#aa78a5" },
-    { key: "other", label: "其他资产（资产层级）", className: "asset-area-other" },
-  ];
-  const geometry = ReviewCore.stackAreas(data.map(r=>r.report_date),data.map(r=>layers.map(layer=>r[layer.key])),{left:margin.left,right:width-margin.right});
-  const areas = geometry.segments.map(s=>s.bands.map(b=>{
-    const layer=layers[b.layer],tag=`data-stack-layer="${layer.key}" data-stack-start="${s.start}" data-stack-end="${s.end}" data-stack-mask="${s.signature}"`;
-    if(b.points.length===1){const p=b.points[0];return `<circle data-stack-point ${tag} cx="${p.x}" cy="${y(p.upper)}" r="2.5" class="${layer.className}"${layer.color?` fill="${layer.color}"`:''}><title>${p.date} · ${escapeHTML(layer.label)} ${pct(p.value)}</title></circle>`;}
-    const points=[...b.points.map(p=>`${p.x},${y(p.upper)}`),...b.points.slice().reverse().map(p=>`${p.x},${y(p.lower)}`)].join(' ');
-    return `<polygon ${tag} points="${points}" class="asset-allocation-area ${layer.className}" style="stroke:none;${layer.color?'fill:'+layer.color:''}"><title>${s.start} — ${s.end} · ${escapeHTML(layer.label)}</title></polygon>`;
-  }).join('')).join('');
-  const ticks = [...axis.ticks].reverse();
-  const dateIndexes = chartTickIndexes(data.length, 7);
+  const periods = assetAllocationPeriods(history);
+  if (!periods.length) return '<p class="empty-copy">暂无资产配置披露。</p>';
+  const width = 920, height = 350, right = 892, top = 28, bottom = 302;
+  const values = [1];
+  for (const {row} of periods) {
+    if (!row) continue;
+    const components = assetAllocationLayers.map(layer => row[layer.key]).filter(Number.isFinite);
+    values.push(components.reduce((a, v) => a + Math.max(v, 0), 0), components.reduce((a, v) => a + Math.min(v, 0), 0));
+    if (Number.isFinite(row.leverage)) values.push(row.leverage);
+  }
+  const axis = ReviewCore.scale(values);
+  const left = Math.max(58, ...axis.ticks.map(tick => 17 + pct(tick, 0).length * 18));
+  const x = fraction => left + fraction * (right - left);
+  const y = value => bottom - (value - axis.min) / (axis.max - axis.min) * (bottom - top);
+  const columns = periods.map(({row, label, start, end}) => {
+    const begin = x(start), colWidth = x(end) - begin;
+    if (!row || row.total === null) {
+      const reason = row ? row.report_date + " · 资产分项均无数据" : label + " · 无可用季度报告";
+      return `<rect data-asset-gap="${label}" x="${begin}" y="${top}" width="${colWidth}" height="${bottom-top}" fill="url(#asset-disclosure-gap)"><title>${escapeHTML(reason)}</title></rect>`;
+    }
+    let positive = 0, negative = 0;
+    return assetAllocationLayers.map(({key, label: name}) => {
+      const value = row[key];
+      if (!Number.isFinite(value) || value === 0) return "";
+      const base = value > 0 ? positive : negative;
+      if (value > 0) positive += value;
+      else negative += value;
+      return `<rect data-stack-layer="${key}" data-stack-report="${row.report_date}" x="${begin}" y="${y(Math.max(base,base+value))}" width="${colWidth}" height="${Math.abs(y(base+value)-y(base))}" class="asset-area-${key}" shape-rendering="crispEdges"><title>${row.report_date} · ${name} ${pct(value,2)}</title></rect>`;
+    }).join('');
+  }).join('');
+  const ticks = chartTickIndexes(periods.length, 7);
+  const gapLegend = periods.some(({row}) => !row || row.total === null) ? '<span class="asset-gap-key">无可用披露</span>' : '';
   return `
-    <div class="asset-allocation-legend">${layers.map((layer) => `<span class="${layer.className}"${layer.color?` style="color:${layer.color}"`:""}>${layer.label}</span>`).join("")}</div>
-    <div class="asset-allocation-chart-wrap">
-      <svg class="asset-allocation-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="季度资产配置堆叠面积图，占基金净值">
-        ${ticks.map((tick) => `<line x1="${margin.left}" y1="${y(tick)}" x2="${width - margin.right}" y2="${y(tick)}" class="chart-grid-line"/><text x="${margin.left - 10}" y="${y(tick) + 4}" class="chart-axis-label" text-anchor="end">${pct(tick, 0)}</text>`).join("")}
-        ${areas}
-        ${dateIndexes.map((index) => `<text x="${x(index)}" y="${height - 15}" class="chart-axis-label chart-axis-date" text-anchor="${index === 0 ? "start" : index === data.length - 1 ? "end" : "middle"}">${escapeHTML(data[index].report_date.slice(0,4)+' Q'+Math.ceil(Number(data[index].report_date.slice(5,7))/3))}</text>`).join("")}
-        <line x1="${margin.left}" y1="${margin.top}" x2="${margin.left}" y2="${plotBottom}" class="asset-allocation-crosshair" hidden/>
-        <rect x="${margin.left}" y="${margin.top}" width="${width - margin.left - margin.right}" height="${plotBottom - margin.top}" class="asset-allocation-hover-target"/>
-      </svg>
-      <div class="asset-allocation-hover-card" hidden></div>
+    <div class="asset-allocation-legend">${assetAllocationLayers.map(({key,label}) => `<span class="asset-area-${key}">${label}</span>`).join('')}${gapLegend}</div>
+    <div class="asset-stack-shell"><div class="asset-allocation-chart-wrap">
+      <svg class="asset-allocation-chart" viewBox="0 0 ${width} ${height}" role="slider" tabindex="0" aria-label="季度资产配置占净值，左右方向键切换报告" aria-valuemin="1" aria-valuemax="${periods.length}" aria-valuenow="${periods.length}" aria-valuetext="${periods.at(-1).row?.report_date || periods.at(-1).label}">
+        <defs><pattern id="asset-disclosure-gap" width="7" height="7" patternUnits="userSpaceOnUse"><path d="M-1 1L1 -1M0 7L7 0M6 8L8 6" stroke="#d7d1c6" stroke-width="1"/></pattern></defs>
+        ${axis.ticks.map(tick => `<line x1="${left}" y1="${y(tick)}" x2="${right}" y2="${y(tick)}" class="chart-grid-line"/><text x="${left-9}" y="${y(tick)+4}" class="chart-axis-label" text-anchor="end">${pct(tick,0)}</text>`).join('')}
+        ${columns}
+        ${ticks.map(index => `<text x="${x((periods[index].start+periods[index].end)/2)}" y="${height-15}" class="chart-axis-label chart-axis-date" text-anchor="${index === 0 ? 'start' : index === periods.length-1 ? 'end' : 'middle'}">${periods[index].label}</text>`).join('')}
+        <line x1="${left}" y1="${top}" x2="${left}" y2="${bottom}" class="asset-allocation-crosshair" hidden/>
+        <rect x="${left}" y="${top}" width="${right-left}" height="${bottom-top}" class="asset-allocation-hover-target"/>
+      </svg></div><div class="asset-allocation-hover-card" hidden></div>
     </div>
-    <p class="method-note">色带按实际可得报告连接；本层或下层的显式缺项变化处断开，未补造缺失报告。港股属于股票资产的组成部分，不重复堆叠；基金投资使用披露字段，不用差额反推。各分项保留原披露比例；杠杆使合计可能超过100%。缺失分项在悬停明细中记为—。</p>`;
+    <p class="method-note">每格对应一季，仅堆叠该期已披露的分项，占基金净资产。明细中“—”表示缺失，0% 表示披露为零；杠杆可使合计超过 100%。港股已计入股票。</p>`;
 }
 
 function bindAssetAllocationChart(history = []) {
-  const wrap = document.querySelector(".asset-allocation-chart-wrap");
-  const svg = wrap?.querySelector(".asset-allocation-chart");
+  const shell = document.querySelector(".asset-stack-shell");
+  const svg = shell?.querySelector(".asset-allocation-chart");
   const target = svg?.querySelector(".asset-allocation-hover-target");
-  const crosshair = svg?.querySelector(".asset-allocation-crosshair");
-  const card = wrap?.querySelector(".asset-allocation-hover-card");
-  if (!svg || !target || !crosshair || !card || history.length < 2) return;
-  const data = displayAssetHistory(history).map(normalizedAssetAllocation);
-  const width = 920;
-  const margin = { left: 58, right: 28 };
-  const setVisible = (visible) => {
-    [crosshair, card].forEach((item) => {
-      if (visible) item.removeAttribute("hidden");
-      else item.setAttribute("hidden", "");
-    });
+  const guide = svg?.querySelector(".asset-allocation-crosshair");
+  const card = shell?.querySelector(".asset-allocation-hover-card");
+  const periods = assetAllocationPeriods(history);
+  if (!shell || !svg || !target || !guide || !card || !periods.length) return;
+  let selected = periods.length - 1;
+  const hide = () => { guide.setAttribute("hidden",""); card.hidden = true; };
+  const show = index => {
+    selected = index;
+    const {row,label,start,end} = periods[index];
+    const plot = target.getBBox();
+    const cx = plot.x + (start + end) / 2 * plot.width;
+    guide.setAttribute("x1", cx);
+    guide.setAttribute("x2", cx);
+    guide.removeAttribute("hidden");
+    const lines = row ? [...assetAllocationLayers.map(({key,label: name}) => `${name}：${pct(row[key],2)}`),
+      `已披露分项合计/净资产：${pct(row.total,2)}`, `总资产/净资产：${pct(row.leverage,2)}`,
+      `主记录：${row.version_source}（本期${row.version_count}个版本）`] : ["无可用季度报告"];
+    const heading = row?.report_date || label;
+    card.innerHTML = `<strong>${heading}</strong>` + lines.map(line => `<span>${escapeHTML(line)}</span>`).join("");
+    card.hidden = false;
+    svg.setAttribute("aria-valuenow", String(index + 1));
+    svg.setAttribute("aria-valuetext", [heading,...lines].join("，"));
+    // Use the actual viewport and the displayed card, including horizontal scrolling on narrow screens.
+    const matrix = svg.getScreenCTM();
+    if (!matrix) return;
+    const anchor = svg.createSVGPoint(); anchor.x = cx; anchor.y = plot.y;
+    const bounds = shell.getBoundingClientRect(), center = anchor.matrixTransform(matrix).x - bounds.left;
+    const inset = Math.min(bounds.width / 2, card.getBoundingClientRect().width / 2 + 5);
+    card.style.left = Math.max(inset, Math.min(center,bounds.width - inset)) + "px";
   };
-  const update = (event) => {
-    const bounds = svg.getBoundingClientRect();
-    const rawX = Math.min(width - margin.right, Math.max(margin.left, (event.clientX - bounds.left) / bounds.width * width));
-    const times = data.map(item => Date.parse(item.report_date));
-    const targetTime = times[0] + (rawX - margin.left) / (width - margin.left - margin.right) * (times.at(-1) - times[0]);
-    const index = times.reduce((best, time, i) => Math.abs(time-targetTime)<Math.abs(times[best]-targetTime)?i:best,0);
-    const item = data[index];
-    const exactX = margin.left + (times[index]-times[0])/(times.at(-1)-times[0]||1)*(width-margin.left-margin.right);
-    crosshair.setAttribute("x1", exactX);
-    crosshair.setAttribute("x2", exactX);
-    card.innerHTML = `<strong>${escapeHTML(item.report_date)}</strong><span>股票：${pct(item.stock, 1)}</span><span>债券：${pct(item.bond, 1)}</span><span>基金投资：${pct(item.fund, 1)}</span><span>现金：${pct(item.cash, 1)}</span><span>买入返售：${pct(item.repo, 2)}</span><span>其他资产：${pct(item.other, 2)}</span><span>已披露分项合计/净资产：${pct(item.total, 2)}</span><span>总资产/净资产：${pct(item.leverage, 2)}</span><span>主记录：${escapeHTML(item.version_source)}（本期${item.version_count}个版本）</span>`;
-    card.style.left = `${Math.min(Math.max(exactX / width * 100, 16), 84)}%`;
-    setVisible(true);
+  const update = event => {
+    const matrix = svg.getScreenCTM();
+    if (!matrix) return;
+    const point = svg.createSVGPoint(); point.x = event.clientX; point.y = event.clientY;
+    const plot = target.getBBox(), fraction = (point.matrixTransform(matrix.inverse()).x - plot.x) / plot.width;
+    const index = periods.findIndex(item => fraction < item.end);
+    show(index < 0 ? periods.length - 1 : index);
   };
   target.addEventListener("pointermove", update);
   target.addEventListener("pointerdown", update);
-  target.addEventListener("pointerleave", () => setVisible(false));
+  target.addEventListener("pointerleave", event => { if (event.pointerType !== "touch") hide(); });
+  target.addEventListener("pointercancel", hide);
+  svg.addEventListener("focus", () => show(selected));
+  svg.addEventListener("blur", hide);
+  svg.addEventListener("keydown", event => {
+    if (event.key === "Escape") { hide(); return; }
+    if (!["ArrowLeft","ArrowRight","Home","End"].includes(event.key)) return;
+    event.preventDefault();
+    const next = event.key === "Home" ? 0 : event.key === "End" ? periods.length - 1 : selected + (event.key === "ArrowRight" ? 1 : -1);
+    show(Math.max(0, Math.min(next, periods.length - 1)));
+  });
 }
 
 function renderAssets(analysis) {
@@ -2978,6 +3017,14 @@ function bindHoldingAnalysis(analysis) {
   draw();
 }
 
+function holdingDividendGuide() {
+  return `<details class="warm-method holding-dividend-guide"><summary>这些指标能看出持仓股息率吗？</summary>
+    <p>实际股息率看现金分红。用报告期末股价作分母，用截至该日近 12 个月已除息的每股税前现金股利作分子。目前持仓表缺少这项分红数据。</p>
+    <p>PE 衡量股价相对盈利的倍数，PB 衡量股价相对净资产的倍数。以正盈利股票为例，同期现金分红支付率为 30%、PE 为 10 倍，对应股息率为 3%。同样的 PE，分红政策不同，股息率也会不同。</p>
+    <p>若长期 ROE 稳定、增长由留存利润驱动，可估算隐含支付率 ≈ 1 − 长期可持续增速 ÷ ROE。例如 ROE 为 15%、可持续增速假设为 6%、PE 为 10 倍，隐含股息率约为 6%。表中的 G 是历史利润同比，直接代入容易受周期和低基数影响。</p>
+    <p>基金层面需逐只匹配现金股息率，按同一期披露持仓权重汇总，并列出有效覆盖率。季度前十大仅代表重仓样本，基金向持有人分红另有独立口径。</p></details>`;
+}
+
 function renderHoldingAnalysis(analysis) {
   const latest = analysis.latest_top10;
   const full = analysis.full_holdings;
@@ -2994,6 +3041,7 @@ function renderHoldingAnalysis(analysis) {
         ${metric("PE中位数", num(valuation?.median_pe_ttm, 1))}${metric("加权PB(MRQ)", num(valuation?.weighted_pb_mrq, 1))}${metric("加权ROE(TTM)", valuation?.weighted_roe_ttm === null || valuation?.weighted_roe_ttm === undefined ? "—" : `${num(valuation.weighted_roe_ttm, 1)}%`)}
       </div>
       <p class="method-note">PE为TTM；PB为报告期附近最近交易日的MRQ口径；ROE(TTM)按报告期当时已公告财务数据计算。季度前十大未披露股票不能据此判断持仓为0。</p>
+      ${holdingDividendGuide()}
     </article>
     <div id="holding-analysis-interactive">
       <div class="industry-analysis-toolbar holding-analysis-toolbar">
@@ -4625,7 +4673,9 @@ function holdingValuation(period) {
   const holdings = period?.holdings || [];
   const valid = holdings.filter((item) => Number(item.weight) > 0 && item.characteristics);
   const weighted = (key, predicate = (value) => Number.isFinite(value)) => {
-    const rows = valid.map((item) => [Number(item.weight), Number(item.characteristics?.[key])]).filter(([, value]) => predicate(value));
+    const rows = valid.filter(item => isFiniteValue(item.characteristics[key]))
+      .map(item => [Number(item.weight), Number(item.characteristics[key])])
+      .filter(([, value]) => predicate(value));
     const total = rows.reduce((sum, [weight]) => sum + weight, 0);
     return total > 0 ? rows.reduce((sum, [weight, value]) => sum + weight * value, 0) / total : null;
   };
@@ -4639,7 +4689,7 @@ function holdingValuation(period) {
     weightedPe: peWeight ? peRows.reduce((sum, [weight, value]) => sum + weight * value, 0) / peWeight : null,
     harmonicPe: peWeight ? peWeight / peRows.reduce((sum, [weight, value]) => sum + weight / value, 0) : null,
     cappedPe: peWeight ? peRows.reduce((sum, [weight, value]) => sum + weight * Math.min(value, 100), 0) / peWeight : null,
-    medianPe: peValues.length ? peValues[Math.floor(peValues.length / 2)] : null,
+    medianPe: peValues.length ? (peValues[Math.floor((peValues.length - 1) / 2)] + peValues[Math.floor(peValues.length / 2)]) / 2 : null,
     weightedPb: weighted("pb_mrq", (value) => Number.isFinite(value) && value > 0),
     weightedRoe: weighted("roe_ttm"),
   };
@@ -6015,8 +6065,8 @@ function genericHoldingsPanel(fund, holdingHistory, heavyStockTrends) {
     return `
       <div class="panel-intro"><div><p class="eyebrow">HOLDING ANALYSIS</p><h2>${fund.category === "convertible-bond" ? "股票持仓与转债正股" : "持股分析"}</h2></div><p>近五年每一期真实披露可切换；季度仅表示前十大，半年报/年报使用完整股票持仓。</p></div>
       ${fund.category === "active-equity" ? renderHeavyStockTrendSection(heavyStockTrends) : ""}
-      <div class="calibration-note"><strong>PE/G字段口径</strong><p>PE(TTM)、PB(MRQ)与ROE(TTM)按对应报告期的Choice截面匹配；G为A股在该报告期交易日可得的归母净利润TTM同比增长（PIT），不使用事后财报回填。港股暂无同口径PIT字段时留空，不用0替代。</p></div>
-      <article class="subpanel core-valuation-panel"><div class="subpanel-heading"><div><h3>最近可得重仓股估值与盈利能力</h3><span>${escapeHTML(valuation.reportDate || "—")} · ${valuation.valid}/${valuation.total}只PE有效</span></div></div><section class="research-metric-grid metric-six">${metric("加权PE(TTM)", num(valuation.weightedPe, 1))}${metric("调和PE(TTM)", num(valuation.harmonicPe, 1))}${metric("100倍封顶PE", num(valuation.cappedPe, 1))}${metric("PE中位数", num(valuation.medianPe, 1))}${metric("加权PB(MRQ)", num(valuation.weightedPb, 1))}${metric("加权ROE(TTM)", Number.isFinite(valuation.weightedRoe) ? `${num(valuation.weightedRoe, 1)}%` : "—")}</section><p class="method-note">算术加权PE容易受极高估值股票影响，同时提供调和PE和100倍封顶PE；所有汇总均按披露持仓净值权重在有效样本内重标。</p></article>
+      <div class="calibration-note"><strong>估值与盈利口径</strong><p>PE、ROE 取近 12 个月，PB 取最近一期净资产，均匹配报告期的 Choice 截面。<br>G 取报告期交易日已知的 A 股近 12 个月归母净利润同比增速。港股缺少同口径数据时显示「—」。</p></div>
+      <article class="subpanel core-valuation-panel"><div class="subpanel-heading"><div><h3>最近可得重仓股估值与盈利能力</h3><span>${escapeHTML(valuation.reportDate || "—")} · ${valuation.valid}/${valuation.total}只PE有效</span></div></div><section class="research-metric-grid metric-six">${metric("加权PE(TTM)", num(valuation.weightedPe, 1))}${metric("调和PE(TTM)", num(valuation.harmonicPe, 1))}${metric("100倍封顶PE", num(valuation.cappedPe, 1))}${metric("PE中位数", num(valuation.medianPe, 1))}${metric("加权PB(MRQ)", num(valuation.weightedPb, 1))}${metric("加权ROE(TTM)", Number.isFinite(valuation.weightedRoe) ? `${num(valuation.weightedRoe, 1)}%` : "—")}</section><p class="method-note">算术加权PE容易受极高估值股票影响，同时提供调和PE和100倍封顶PE；加权指标按各自有效样本的披露持仓权重计算。</p>${holdingDividendGuide()}</article>
       <div id="holding-analysis-interactive">
         <div class="industry-analysis-toolbar holding-analysis-toolbar">
           <div class="industry-toggle-group" aria-label="持仓披露范围"><button class="active" data-holding-scope="quarterly">季度前十大</button><button data-holding-scope="full">完整持仓</button></div>

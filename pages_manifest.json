@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-11-25T16:04:23+08:00",
+  "generatedAt": "2026-11-30T10:39:15+08:00",
   "source": "dist/web_release/frontend",
   "dataOrigin": "https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com",
   "frontendFiles": {
@@ -21,8 +21,8 @@
       "sha256": "a14f144caee77ff6d579b9e74f0b2789cf37862a61f57652af6359b673dd56c1"
     },
     "bond-complete.js": {
-      "size": 38517,
-      "sha256": "cfdbec1e4eeb5cbd16141b31fd1c03315fc23c39eb56e6e38ba67c241e47edfc"
+      "size": 38526,
+      "sha256": "30c549b40eb44c34ba460ef65bfb6952f8a584733620fd7e23f45f50a044ca3b"
     },
     "bond-visual-details.js": {
       "size": 18147,
@@ -90,19 +90,19 @@
     },
     "bond-original-single.html": {
       "size": 729791,
-      "sha256": "53c6a22ed216cec9d538101755a5afab08a650153feb85271958fb80f645cd5f"
+      "sha256": "91b47c6f90c3322ed99740acba58bc331422344777ac56729e066d0b00427e7d"
     },
     "bond-research.html": {
       "size": 6254,
-      "sha256": "b79a66719dc15678b63a1afaf1fa6a79acffb29fc063b78b58d06eb1cb2e2178"
+      "sha256": "0cfda6d91ab08b31e9f714b482e33e2467ed2f9d3a465c8360c848d79d3f9523"
     },
     "changes.html": {
       "size": 2276,
-      "sha256": "9950c4d2c7398fe561f83efb88e7930a313bd6293a5aeb4d5e8714860350758b"
+      "sha256": "4fbf1146b87de1aa033b1046f532d998018453c28ee4b4c63139633adde63577"
     },
     "compare.html": {
       "size": 4904,
-      "sha256": "9a7fb8d86ab9c7935e224ccb84d27e0df3933ad88bc1353828a5daa211672146"
+      "sha256": "12439fddf049fd37181725a543a07e0bc7e7a81b3f7e5077a8068698ea33d5ba"
     },
     "compare.js": {
       "size": 17123,
@@ -142,15 +142,15 @@
     },
     "fund.html": {
       "size": 5876,
-      "sha256": "24dbd4b640c17ceee3d4256571874d77f9ac3d8e8580c40d0d265415ff6e42e6"
+      "sha256": "ebc3472c4b1323bd52d193e23e7b4c5fc4ececae5f8c897eb2292ab1edabda78"
     },
     "fund.js": {
-      "size": 690326,
-      "sha256": "a87d733174b5b3ede515d605ae73e6fd6335b8e0e8d8c4eb40fb03b2e16b8d2f"
+      "size": 692956,
+      "sha256": "447754c789a78933991b2ce1d5886bf2c446549c2d5dad377d9a07fc3ec11351"
     },
     "index.html": {
       "size": 15383,
-      "sha256": "7a96fa99d9c823d8448621e33e10a7e542c292cf3ca9ba8f78e1bae85c9e27e8"
+      "sha256": "97a9181be7836f6d1f5b7cebfdd6e2e7463ed2e91e3ce8df22b4c5ab7ffd5975"
     },
     "industry-bars.js": {
       "size": 7619,
@@ -169,20 +169,20 @@
       "sha256": "7caca2c1b4c0c4a42c3accbd43ceae235d99d5a4cffb1aef2266ff3305557d78"
     },
     "pure-bond-reference.js": {
-      "size": 132760,
-      "sha256": "5c59eaea6fca2484c359402f7e58e480c6c418893390f1c550c69101fa41dc2f"
+      "size": 134936,
+      "sha256": "b22d4f890f846f62aef0f5b5bbecd6fe21eca01f9a5503763a25a1e3c507ac1f"
     },
     "research-core.js": {
       "size": 38013,
       "sha256": "4d0bbc768f908e34f8582f6d5f3cb8cae7b487391cbd610fd52bae5f9604bf36"
     },
     "review-core.js": {
-      "size": 11878,
-      "sha256": "eb92f645380f1ad82bf8a0c768742ecb7ab7ff7e0a5987b19ca37f0f7fe1dbdd"
+      "size": 12964,
+      "sha256": "165301be626446ee27ec2d975cc949b637d2d2de4b65ba187a920da355381aa8"
     },
     "review.css": {
-      "size": 30480,
-      "sha256": "742b9bae87976550a63c6cdad5d30cda5a90a933a45f94e8cae1df3e7142ec0b"
+      "size": 31508,
+      "sha256": "06ddc33d12cb12f48e6aec5190adb3aa69fd856f004d9f88cbde330088744fd8"
     },
     "robots.txt": {
       "size": 26,
@@ -197,8 +197,8 @@
       "sha256": "b769293fde37b31d9547c6209bf526e01404f65c0d63b368f5ec6221ae2a4c2f"
     },
     "styles.css": {
-      "size": 231854,
-      "sha256": "8986fd80984f4019fa02c9f5742cdeab93eb09b7928ba434899b3f55209bf6fd"
+      "size": 233465,
+      "sha256": "aed1af97cc9e8881c8772c1587691fae3127a0ef5773b7483ddf3fe3d1f8c620"
     },
     "ui-integration.css": {
       "size": 9143,

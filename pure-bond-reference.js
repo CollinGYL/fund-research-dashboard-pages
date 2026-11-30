@@ -371,38 +371,60 @@ function wireTripleAxisChart(id,series){
 }
 function stackArea(rows,keys,opt={}){
   const id=__chartSeq++;
-  const w=opt.w||700,h=opt.h||220,pl=42,pr=14,pt=12,pb=24,pw=w-pl-pr,ph=h-pt-pb;
+  const w=opt.w||(opt.quarterAssets?Math.min(700,Math.max(280,window.innerWidth-72)):700);
+  const h=opt.h||220,pl=42,pr=14,pt=12,pb=24,pw=w-pl-pr,ph=h-pt-pb;
   if(!rows.length)return `<div class="method-note">无数据</div>`;
   const xs=rows.map(r=>+new Date(r.dt)),x0=Math.min(...xs),x1=Math.max(...xs);
   const X=t=>pl+(x1===x0?pw/2:(t-x0)/(x1-x0)*pw);
   const ymax=Math.max(...rows.map(r=>keys.map(k=>r[k]).filter(v=>typeof v==='number'&&Number.isFinite(v)).reduce((a,v)=>a+v,0)),100);
   const Y=v=>pt+ph-v/ymax*ph;
-  let svg=`<svg viewBox="0 0 ${w} ${h}" id="svg_${id}">`;
+  let svg=`<svg viewBox="0 0 ${w} ${h}" id="svg_${id}"${opt.quarterAssets?' data-pb-quarter-assets style="min-width:0"':''}>`;
   // Match the 900-unit mini-chart axes after this SVG is scaled to its container.
-  const axisText=opt.matchMiniAxes?`class="chart-axis-label" style="font-size:${10*w/900}px"`:`font-size="11" fill="#7b8a98"`;
+  const axisText=opt.matchMiniAxes?`class="chart-axis-label" style="font-size:${w<500?11:10*w/900}px"`:`font-size="11" fill="#7b8a98"`;
   const regularTicks=Array.from({length:5},(_,i)=>ymax*i/4);
   // Keep the reference value explicit and avoid a near-duplicate tick beside it.
   const ref=Number.isFinite(opt.refLine)&&opt.refLine>=0&&opt.refLine<=ymax?opt.refLine:null;
   const ticks=ref==null?regularTicks:[...regularTicks.filter(v=>Math.abs(v-ref)>ymax/4*.15),ref].sort((a,b)=>a-b);
   ticks.forEach(v=>{const y=Y(v);svg+=`<line x1="${pl}" y1="${y.toFixed(1)}" x2="${w-pr}" y2="${y.toFixed(1)}" stroke="#e1e8ec"/><text x="${pl-5}" y="${(y+3).toFixed(1)}" text-anchor="end" ${axisText}>${v.toFixed(0)}%</text>`;});
   if(opt.refLine!=null){const y=Y(opt.refLine);svg+=`<line x1="${pl}" y1="${y.toFixed(1)}" x2="${w-pr}" y2="${y.toFixed(1)}" stroke="#c0392b" stroke-width="1.4" stroke-dasharray="5,4"/>`;}
-  xTicks(x0,x1).forEach(([dt,lb])=>{const x=X(+new Date(dt));svg+=`<text x="${x.toFixed(1)}" y="${h-7}" text-anchor="middle" ${axisText}>${lb}</text>`;});
+  const slots=opt.quarterAssets?ReviewCore.quarterSlots(rows.map(row=>row.dt)):null;
+  if(slots){
+    const tickCount=Math.min(w<500?3:5,slots.length);
+    const ticks=Array.from({length:tickCount},(_,i)=>slots[Math.round(i*(slots.length-1)/Math.max(1,tickCount-1))]);
+    for(const tick of ticks){
+      const cx=pl+(tick.start+tick.end)*pw/2;
+      svg+=`<text x="${cx}" y="${h-7}" text-anchor="${tick===slots[0]?'start':tick===slots.at(-1)?'end':'middle'}" ${axisText}>${esc(tick.label)}</text>`;
+    }
+  }else xTicks(x0,x1).forEach(([dt,lb])=>{const x=X(+new Date(dt));svg+=`<text x="${x.toFixed(1)}" y="${h-7}" text-anchor="middle" ${axisText}>${lb}</text>`;});
   const colors=opt.colors||SC,names=opt.names||SCN;
   const geometryKeys=opt.bottomKeys?[...opt.bottomKeys,...keys.filter(k=>!opt.bottomKeys.includes(k))]:keys;
   const geometryValues=rows.map(r=>geometryKeys.map(k=>opt.coverageRemainder && typeof r.other==='number' && Number.isFinite(r.other) && (r[k]==null) ? 0 : r[k]));
-  const geometry=ReviewCore.stackAreas(rows.map(r=>r.dt),geometryValues,{left:pl,right:w-pr,orderByCoverage:true});
-  geometry.segments.forEach(s=>s.bands.forEach(b=>{
-    const k=geometryKeys[b.layer],tag=`data-stack-layer="${k}" data-stack-start="${s.start}" data-stack-end="${s.end}" data-stack-mask="${s.signature}"`;
-    if(b.points.length===1){const p=b.points[0];if(p.value===0)return;svg+=`<circle data-stack-point ${tag} cx="${p.x}" cy="${Y(p.upper)}" r="2.5" fill="${colors[k]}"><title>${p.date} · ${esc(names[k])} ${NN(p.value,2)}%</title></circle>`;return;}
-    const points=[...b.points.map(p=>`${p.x},${Y(p.upper)}`),...b.points.slice().reverse().map(p=>`${p.x},${Y(p.lower)}`)].join(' ');
-    svg+=`<polygon ${tag} points="${points}" fill="${colors[k]}" opacity="0.85" stroke="none"><title>${s.start} — ${s.end} · ${esc(names[k])}</title></polygon>`;
-  }));
+  if(slots){
+    const reports=ReviewCore.stackColumns(rows.map(r=>r.dt),geometryValues);
+    for(const slot of slots){
+      if(slot.index===null)continue;
+      const report=reports[slot.index];
+      for(const band of report.bands){
+        if(band.value<=0)continue;
+        const k=geometryKeys[band.layer];
+        svg+=`<rect data-stack-report="${report.date}" data-stack-layer="${k}" x="${pl+slot.start*pw}" y="${Y(band.upper)}" width="${(slot.end-slot.start)*pw}" height="${Y(band.lower)-Y(band.upper)}" fill="${colors[k]}" opacity="0.85"><title>${report.date} · ${esc(names[k])} ${NN(band.value,2)}%</title></rect>`;
+      }
+    }
+  }else{
+    const geometry=ReviewCore.stackAreas(rows.map(r=>r.dt),geometryValues,{left:pl,right:w-pr,orderByCoverage:true});
+    geometry.segments.forEach(s=>s.bands.forEach(b=>{
+      const k=geometryKeys[b.layer],tag=`data-stack-layer="${k}" data-stack-start="${s.start}" data-stack-end="${s.end}" data-stack-mask="${s.signature}"`;
+      if(b.points.length===1){const p=b.points[0];if(p.value===0)return;svg+=`<circle data-stack-point ${tag} cx="${p.x}" cy="${Y(p.upper)}" r="2.5" fill="${colors[k]}"><title>${p.date} · ${esc(names[k])} ${NN(p.value,2)}%</title></circle>`;return;}
+      const points=[...b.points.map(p=>`${p.x},${Y(p.upper)}`),...b.points.slice().reverse().map(p=>`${p.x},${Y(p.lower)}`)].join(' ');
+      svg+=`<polygon ${tag} points="${points}" fill="${colors[k]}" opacity="0.85" stroke="none"><title>${s.start} — ${s.end} · ${esc(names[k])}</title></polygon>`;
+    }));
+  }
   svg+=`<rect class="hit" id="hit_${id}" x="${pl}" y="${pt}" width="${pw}" height="${ph}" fill="transparent"/>`;
   svg+=`<line id="vl_${id}" pointer-events="none" x1="${pl}" y1="${pt}" x2="${pl}" y2="${pt+ph}" stroke="#8a99a8" stroke-width="1" opacity="0"/>`;
   svg+=`</svg>`;
   CHART_GEOM[id]={pl,pr,pt,pb,pw,ph,x0,x1,xs};
   stackArea.lastId=id;
-  setTimeout(()=>wireStackArea(id,rows,keys,{pl,pr,pt,pb,pw,ph,x0,x1,xs,colors,names,emptyPercentZero:opt.emptyPercentZero}),0);
+  setTimeout(()=>wireStackArea(id,rows,keys,{pl,pr,pt,pb,pw,ph,x0,x1,xs,colors,names,emptyPercentZero:opt.emptyPercentZero,slots}),0);
   // ★2026-08-17 全期为 0 的科目:图例保留但灰化。判据是该键在所有报告期都不>0。
   const missingValue=v=>typeof v!=="number" || !Number.isFinite(v);
   const lgZero=k=>rows.every(r=>!missingValue(r[k]) && r[k]===0);
@@ -418,13 +440,20 @@ function stackArea(rows,keys,opt={}){
 function wireStackArea(id,rows,keys,g){
   const hit=document.getElementById("hit_"+id),vl=document.getElementById("vl_"+id);
   if(!hit||!vl)return;
-  hit.addEventListener("mousemove",ev=>{
+  const move=ev=>{
     const r=hit.getBoundingClientRect();
     const f=Math.max(0,Math.min(1,r.width?(ev.clientX-r.left)/r.width:0));
     const sx=g.pl+f*g.pw,t=g.x0+f*(g.x1-g.x0);
     vl.setAttribute("x1",sx);vl.setAttribute("x2",sx);vl.setAttribute("opacity","1");
-    let bi=0,bd=Infinity;
-    g.xs.forEach((x,i)=>{const dd=Math.abs(x-t);if(dd<bd){bd=dd;bi=i;}});
+    let bi;
+    if(g.slots){
+      const slot=g.slots.find(s=>f<s.end)||g.slots.at(-1);
+      bi=slot.index;
+      if(bi===null){showTT(`<div>${esc(slot.label)}</div>当季报告缺失`,ev);return;}
+    }else{
+      bi=0;let bd=Infinity;
+      g.xs.forEach((x,i)=>{const dd=Math.abs(x-t);if(dd<bd){bd=dd;bi=i;}});
+    }
     const row=rows[bi];
     // The zero display convention is limited to bond components with a known denominator.
     const percent=value=>typeof value==='number'&&Number.isFinite(value)
@@ -436,9 +465,20 @@ function wireStackArea(id,rows,keys,g){
       ?`<div style="margin-top:6px;opacity:.75">信用债细项 · 占净值</div>`+details.map(([k,label])=>`${label}: <b>${percent(row[k])}</b>`).join('<br>'):'';
     const scope=keys.includes('bond')&&row.asset_bond_scope
       ?`<div style="margin-top:6px;opacity:.75">${row.asset_bond_scope==='excluding_abs'?'本期色带为债券（不含ABS）；ABS：—':'本期固定收益含ABS'}</div>`:'';
-    showTT(`<div style="opacity:.75">${esc(row.dt)}</div>${lines}${detailHTML}${scope}`,ev);
-  });
-  hit.addEventListener("mouseleave",()=>{hideTT();vl.setAttribute("opacity","0");});
+    const empty=g.slots&&keys.every(k=>!Number.isFinite(row[k]))?'<div>本期资产分项均缺失</div>':'';
+    showTT(`<div style="opacity:.75">${esc(row.dt)}</div>${empty}${lines}${detailHTML}${scope}`,ev);
+  };
+  hit.addEventListener(g.slots?'pointermove':'mousemove',move);
+  const clear=()=>{hideTT();vl.setAttribute("opacity","0");};
+  if(g.slots){
+    const outside=ev=>{if(ev.target!==hit)clear();};
+    hit.addEventListener('pointerdown',ev=>{
+      move(ev);
+      if(ev.pointerType==='touch')document.addEventListener('pointerdown',outside,{once:true,capture:true});
+    });
+    hit.addEventListener('pointercancel',clear);
+    hit.addEventListener('pointerleave',ev=>{if(ev.pointerType!=='touch')clear();});
+  }else hit.addEventListener('mouseleave',clear);
 }
 function barChart(items,opt={}){
   const w=opt.w||700,h=opt.h||200,pl=44,pr=14,pt=16,pb=30,pw=w-pl-pr,ph=h-pt-pb;
@@ -974,8 +1014,8 @@ function renderAlloc(d,options={}){
   const style=pureBondAssetRows(d.alloc.style||[]);
   const partial=style.filter(r=>r.asset_bond_scope==='excluding_abs');
   const names=partial.length?{...ACN,bond:'债券及ABS（已披露部分）'}:ACN;
-  const assetChart=stackArea(style,AKEYS,{h:220,colors:AC,names,refLine:100,bottomKeys:["cash","othasset"],matchMiniAxes:true,emptyLegendLabel:"无正值",hideNote:true});
-  return sub("资产分布","实际报告日期 · 占基金净资产（可超过100%）",assetChart)+
+  const assetChart=stackArea(style,AKEYS,{h:220,colors:AC,names,refLine:100,quarterAssets:true,bottomKeys:["cash","othasset"],matchMiniAxes:true,emptyLegendLabel:"无正值",hideNote:true});
+  return sub("资产分布","各季度末披露快照 · 占净资产，可超过100% · 空白季度无可画数据",assetChart)+
     (options.includeDuration===false?"":sub("日频久期估计","年",`<div id="durkfWrap">${durKFBlock(d)}</div>`));
 }
 

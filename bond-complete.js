@@ -106,24 +106,34 @@
  function portfolioChart(periods,basis,width=920){
   const rows=portfolioRows(periods,basis);if(!rows.length)return note('暂无可用资产报告。');
   const height=width<600?250:280,left=58,right=24,top=22,bottom=40,plotWidth=width-left-right,plotBottom=height-bottom;
-  const times=rows.map(p=>Date.parse(p.date)),span=times.at(-1)-times[0];const x=i=>left+(span?(times[i]-times[0])/span:.5)*plotWidth;
+  const dates=rows.map(r=>r.date),slots=root.ReviewCore.quarterSlots(dates);
+  const center=slot=>left+(slot.start+slot.end)*plotWidth/2;
   const totals=rows.map(r=>r.values.filter(finite).reduce((a,b)=>a+b,0));
   const high=basis==='composition'?1:Math.max(1,...totals,...rows.map(r=>finite(r.leverage)?r.leverage:0));
   const step=high<=1?.25:high<=2?.25:Math.pow(10,Math.floor(Math.log10(high)))/2,max=basis==='composition'?1:Math.ceil(high/step)*step;
   const y=v=>top+(1-v/max)*(plotBottom-top),ticks=[...new Set([0,1,max,...Array.from({length:5},(_,i)=>max*i/4)])].sort((a,b)=>a-b);
   // Fixed income is the base band: intermittent stock/fund fields must not cut a known bond allocation.
   const chartOrder=[1,3,4,0,2],chartGroups=chartOrder.map(i=>portfolioGroups[i]);
-  const geometry=root.ReviewCore.stackAreas(rows.map(r=>r.date),rows.map(r=>chartOrder.map(i=>r.values[i])),{left,right:width-right});
-  geometry.segments.forEach(s=>s.bands.forEach(b=>{b.layer=chartOrder[b.layer];}));
-  const areas=geometry.segments.map(s=>s.bands.map(b=>{
-   const [key,label,color]=portfolioGroups[b.layer],tag=`data-stack-layer="${key}" data-stack-start="${s.start}" data-stack-end="${s.end}" data-stack-mask="${s.signature}"`;
-   if(b.points.length===1){const p=b.points[0];if(p.value===0)return '';return `<circle data-stack-point ${tag} cx="${p.x}" cy="${y(p.upper)}" r="2.5" fill="${color}"><title>${p.date} · ${esc(label)} ${pct(p.value)}</title></circle>`;}
-   const points=[...b.points.map(p=>`${p.x},${y(p.upper)}`),...b.points.slice().reverse().map(p=>`${p.x},${y(p.lower)}`)].join(' ');
-   return `<polygon ${tag} points="${points}" fill="${color}" stroke="none"><title>${s.start} — ${s.end} · ${esc(label)}</title></polygon>`;
-  }).join('')).join('');
-  let lev='',pen=false;rows.forEach((r,i)=>{if(basis!=='nav'||!finite(r.leverage)){pen=false;return;}lev+=(pen?'L':'M')+x(i)+','+y(r.leverage);pen=true;});
-  const tickCount=width<600?3:5,dateIndices=[...new Set(Array.from({length:tickCount},(_,i)=>Math.round((rows.length-1)*i/(tickCount-1))))];
-  return `<div class="bc-portfolio-legend">${chartGroups.map(([,label,color])=>`<span style="--portfolio-color:${color}">${label}</span>`).join('')}${basis==='nav'?'<span class="bc-leverage-legend" style="--portfolio-color:#ba3934">杠杆（总资产／净资产）</span>':''}</div><div class="bc-portfolio-chart" data-bc-basis="${basis}"><svg viewBox="0 0 ${width} ${height}" tabindex="0" role="img" aria-label="${basis==='nav'?'资产占净值及杠杆':'已披露资产构成百分比'}；左右方向键选择报告期"><title>缺项保持空缺；100%参考线与纵轴共用刻度</title>${ticks.map(t=>`<line x1="${left}" x2="${width-right}" y1="${y(t)}" y2="${y(t)}" class="chart-grid-line"/><text x="${left-8}" y="${y(t)+4}" text-anchor="end" class="chart-axis-label">${(t*100).toFixed(Math.abs(t*100-Math.round(t*100))<1e-8?0:1)}%</text>`).join('')}${areas}<line x1="${left}" x2="${width-right}" y1="${y(1)}" y2="${y(1)}" class="bc-reference-line"/>${lev?`<path d="${lev}" fill="none" stroke="#ba3934" stroke-width="2.4"/>`:''}${dateIndices.map(i=>`<text x="${x(i)}" y="${height-12}" text-anchor="${i===0?'start':i===rows.length-1?'end':'middle'}" class="chart-axis-label">${esc(rows[i].date.slice(0,4)+' Q'+Math.ceil(Number(rows[i].date.slice(5,7))/3))}</text>`).join('')}<line data-bc-asset-cursor x1="${x(rows.length-1)}" x2="${x(rows.length-1)}" y1="${top}" y2="${plotBottom}" class="bc-asset-cursor"/><rect data-bc-asset-hover x="${left}" y="${top}" width="${plotWidth}" height="${plotBottom-top}" fill="transparent"/></svg><p data-bc-asset-readout class="bc-asset-readout" aria-live="polite"></p></div>`;
+  const reports=root.ReviewCore.stackColumns(dates,rows.map(r=>chartOrder.map(i=>r.values[i])));
+  const areas=slots.map(slot=>{
+   if(slot.index===null)return '';
+   const report=reports[slot.index];
+   return report.bands.filter(b=>b.value>0).map(b=>{
+    const [key,label,color]=chartGroups[b.layer];
+    return `<rect data-stack-report="${report.date}" data-stack-layer="${key}" x="${left+slot.start*plotWidth}" y="${y(b.upper)}" width="${(slot.end-slot.start)*plotWidth}" height="${y(b.lower)-y(b.upper)}" fill="${color}"><title>${report.date} · ${esc(label)} ${pct(b.value)}</title></rect>`;
+   }).join('');
+  }).join('');
+  let lev='',pen=false;
+  if(basis==='nav')for(const slot of slots){
+   const value=slot.index===null?null:rows[slot.index].leverage;
+   if(!finite(value)){pen=false;continue;}
+   const py=y(value);
+   lev+=(pen?'L':'M')+(left+slot.start*plotWidth)+','+py+'H'+(left+slot.end*plotWidth);
+   pen=true;
+  }
+  const tickCount=Math.min(slots.length,width<600?3:5);
+  const ticksX=Array.from({length:tickCount},(_,i)=>slots[Math.round((slots.length-1)*i/Math.max(1,tickCount-1))]);
+  return `<div class="bc-portfolio-legend">${chartGroups.map(([,label,color])=>`<span style="--portfolio-color:${color}">${label}</span>`).join('')}${basis==='nav'?'<span class="bc-leverage-legend" style="--portfolio-color:#ba3934">杠杆（总资产／净资产）</span>':''}</div><div class="bc-portfolio-chart" data-bc-basis="${basis}"><svg viewBox="0 0 ${width} ${height}" tabindex="0" role="img" aria-label="${basis==='nav'?'资产占净值及杠杆':'已披露资产构成百分比'}；左右方向键选择报告期"><title>每格为该季披露快照，缺项留空；100%参考线与纵轴共用刻度</title>${ticks.map(t=>`<line x1="${left}" x2="${width-right}" y1="${y(t)}" y2="${y(t)}" class="chart-grid-line"/><text x="${left-8}" y="${y(t)+4}" text-anchor="end" class="chart-axis-label">${(t*100).toFixed(Math.abs(t*100-Math.round(t*100))<1e-8?0:1)}%</text>`).join('')}${areas}<line x1="${left}" x2="${width-right}" y1="${y(1)}" y2="${y(1)}" class="bc-reference-line"/>${lev?`<path d="${lev}" fill="none" stroke="#ba3934" stroke-width="2.4"/>`:''}${ticksX.map(tick=>`<text x="${center(tick)}" y="${height-12}" text-anchor="${tick===slots[0]?'start':tick===slots.at(-1)?'end':'middle'}" class="chart-axis-label">${esc(tick.label)}</text>`).join('')}<line data-bc-asset-cursor x1="${center(slots.at(-1))}" x2="${center(slots.at(-1))}" y1="${top}" y2="${plotBottom}" class="bc-asset-cursor"/><rect data-bc-asset-hover x="${left}" y="${top}" width="${plotWidth}" height="${plotBottom-top}" fill="transparent"/></svg><p data-bc-asset-readout class="bc-asset-readout" aria-live="polite"></p></div>`;
  }
  const amount=x=>finite(x)?x.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';
  function portfolioTable(p){
@@ -133,17 +143,33 @@
  }
  function bindPortfolioChart(host,periods,basis){
   const svg=host.querySelector('.bc-portfolio-chart svg'),target=host.querySelector('[data-bc-asset-hover]'),cursor=host.querySelector('[data-bc-asset-cursor]'),out=host.querySelector('[data-bc-asset-readout]');if(!svg||!periods.length)return;
-  const width=Number(svg.getAttribute('viewBox').split(' ')[2]),rows=portfolioRows(periods,basis),times=rows.map(r=>Date.parse(r.date)),span=times.at(-1)-times[0],xs=times.map(t=>58+(span?(t-times[0])/span:.5)*(width-82));let current=rows.length-1;
-  const show=i=>{current=Math.max(0,Math.min(rows.length-1,i));const r=rows[current];cursor.setAttribute('x1',xs[current]);cursor.setAttribute('x2',xs[current]);out.innerHTML=`<strong>${esc(r.date)}${r.history_phase?" · "+esc(r.history_phase):""}</strong>${portfolioGroups.map(([,label],j)=>`<span>${label} ${pct(r.values[j])}</span>`).join('')}<span>已披露金额占总资产 ${pct(r.known_share_of_total)}</span>${finite(r.leverage)?`<span>杠杆 ${num(r.leverage,3)}倍</span>`:''}${r.invalid?'<span>本期存在负值，图中留空；见披露明细</span>':r.missing_groups?.length||r.fixed_partial||r.other_partial?'<span>部分分项未接齐</span>':''}`;};
-  const move=e=>{const b=svg.getBoundingClientRect(),point=(e.clientX-b.left)/b.width*width;show(xs.reduce((best,x,i)=>Math.abs(x-point)<Math.abs(xs[best]-point)?i:best,0));};
-  target.addEventListener('pointermove',move);target.addEventListener('pointerdown',move);svg.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();show(e.key==='Home'?0:e.key==='End'?rows.length-1:current+(e.key==='ArrowLeft'?-1:1));});show(current);
+  const width=Number(svg.getAttribute('viewBox').split(' ')[2]),rows=portfolioRows(periods,basis);
+  const slots=root.ReviewCore.quarterSlots(rows.map(r=>r.date)),plotWidth=width-82;
+  let current=slots.length-1;
+  const show=i=>{
+   current=Math.max(0,Math.min(slots.length-1,i));
+   const slot=slots[current],x=58+(slot.start+slot.end)*plotWidth/2;
+   cursor.setAttribute('x1',x);cursor.setAttribute('x2',x);
+   if(slot.index===null){out.textContent=slot.label+' · 当季报告缺失';return;}
+   const r=rows[slot.index];
+   const status=r.invalid?'本期存在负值，图中留空；见披露明细':!r.values.some(finite)?'本期无可计算的资产分项':r.missing_groups?.length||r.fixed_partial||r.other_partial?'部分分项未接齐':'';
+   out.innerHTML=`<strong>${esc(r.date)}${r.history_phase?" · "+esc(r.history_phase):""}</strong>${portfolioGroups.map(([,label],j)=>`<span>${label} ${pct(r.values[j])}</span>`).join('')}<span>已披露金额占总资产 ${pct(r.known_share_of_total)}</span>${finite(r.leverage)?`<span>杠杆 ${num(r.leverage,3)}倍</span>`:''}${status?`<span>${status}</span>`:''}`;
+  };
+  const move=e=>{
+   const b=svg.getBoundingClientRect(),f=((e.clientX-b.left)/b.width*width-58)/plotWidth;
+   const i=slots.findIndex(s=>f<s.end);
+   show(i<0?slots.length-1:i);
+  };
+  target.addEventListener('pointermove',move);target.addEventListener('pointerdown',move);
+  svg.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();show(e.key==='Home'?0:e.key==='End'?slots.length-1:current+(e.key==='ArrowLeft'?-1:1));});
+  show(current);
  }
  function enhancePortfolioAssets(host,p){
   const periods=p.disclosure?.asset_periods;if(!periods?.length)return;
   const article=host.querySelector('[data-asset-distribution]');if(!article)return;
   article.innerHTML='<div class="subpanel-heading"><h3>资产分布</h3><span>季度披露</span></div><div class="bc-stock-nav" role="group" aria-label="资产分布显示口径"><button type="button" data-asset-basis="composition" aria-pressed="true">资产构成（100%）</button><button type="button" data-asset-basis="nav" aria-pressed="false">占净值（含杠杆）</button></div><div data-portfolio-chart></div><p data-portfolio-basis-note class="method-note"></p><details class="bc-legacy-details"><summary>期末基金资产组合明细</summary><label class="bc-control">报告期<select data-portfolio-report>'+periods.slice().reverse().map(r=>`<option value="${r.date}">${r.date}</option>`).join('')+'</select></label><div data-portfolio-table>'+portfolioTable(periods.at(-1))+'</div></details>';
   const chart=article.querySelector('[data-portfolio-chart]');let currentBasis='nav',lastWidth=0;
-  const draw=basis=>{currentBasis=basis;lastWidth=Math.max(280,Math.round(chart.clientWidth||920));article.querySelectorAll('[data-asset-basis]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.assetBasis===basis)));chart.innerHTML=portfolioChart(periods,basis,lastWidth);article.querySelector('[data-portfolio-basis-note]').textContent=basis==='nav'?'五类资产金额占基金净值，合计可超过100%。红线为总资产／净资产，130%对应1.30倍。色带按实际可得报告连接；本层或下层的显式缺项变化处断开，未补造缺失报告。':'按已披露的五类资产金额合计归一至100%；缺项及金额覆盖率见图下读数。色带按实际可得报告连接；本层或下层的显式缺项变化处断开，未补造缺失报告。';bindPortfolioChart(chart,periods,basis);};
+  const draw=basis=>{currentBasis=basis;lastWidth=Math.max(280,Math.round(chart.clientWidth||920));article.querySelectorAll('[data-asset-basis]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.assetBasis===basis)));chart.innerHTML=portfolioChart(periods,basis,lastWidth);article.querySelector('[data-portfolio-basis-note]').textContent=basis==='nav'?'五类资产金额占基金净值，合计可超过100%。红线为总资产／净资产，130%对应1.30倍。每格为该季度末的披露快照；仅绘制有数值的分项，缺报告的季度留空。':'按已披露的五类资产金额合计归一至100%；缺项及金额覆盖率见图下读数。每格为该季度末的披露快照；仅绘制有数值的分项，缺报告的季度留空。';bindPortfolioChart(chart,periods,basis);};
   article.querySelectorAll('[data-asset-basis]').forEach(b=>b.addEventListener('click',()=>draw(b.dataset.assetBasis)));
   article.querySelector('[data-portfolio-report]').addEventListener('change',e=>{article.querySelector('[data-portfolio-table]').innerHTML=portfolioTable(periods.find(r=>r.date===e.target.value));});draw('nav');
   if(typeof root.ResizeObserver==='function'){const observer=new root.ResizeObserver(()=>{const w=Math.max(280,Math.round(chart.clientWidth||920));if(Math.abs(w-lastWidth)>1)draw(currentBasis);});observer.observe(article);}
