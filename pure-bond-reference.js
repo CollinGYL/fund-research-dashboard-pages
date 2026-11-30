@@ -371,14 +371,18 @@ function wireTripleAxisChart(id,series){
 }
 function stackArea(rows,keys,opt={}){
   const id=__chartSeq++;
-  const w=opt.w||(opt.quarterAssets?Math.min(700,Math.max(280,window.innerWidth-72)):700);
+  const w=opt.w||Math.min(700,Math.max(280,window.innerWidth-72));
   const h=opt.h||220,pl=42,pr=14,pt=12,pb=24,pw=w-pl-pr,ph=h-pt-pb;
   if(!rows.length)return `<div class="method-note">无数据</div>`;
-  const xs=rows.map(r=>+new Date(r.dt)),x0=Math.min(...xs),x1=Math.max(...xs);
-  const X=t=>pl+(x1===x0?pw/2:(t-x0)/(x1-x0)*pw);
-  const ymax=Math.max(...rows.map(r=>keys.map(k=>r[k]).filter(v=>typeof v==='number'&&Number.isFinite(v)).reduce((a,v)=>a+v,0)),100);
+  const dates=rows.map(row=>row.dt), slots=ReviewCore.quarterSlots(dates);
+  const geometryKeys=opt.bottomKeys?[...opt.bottomKeys,...keys.filter(k=>!opt.bottomKeys.includes(k))]:keys;
+  const reports=ReviewCore.stackColumns(dates,rows.map(row=>geometryKeys.map(k=>{
+    if(row[k]<0 || (nonpositiveAssetNav(row) && (opt.assetAllocation || row.denominator_basis==='nav')))return null;
+    return row[k];
+  })));
+  const ymax=Math.max(100,...reports.map(report=>report.total));
   const Y=v=>pt+ph-v/ymax*ph;
-  let svg=`<svg viewBox="0 0 ${w} ${h}" id="svg_${id}"${opt.quarterAssets?' data-pb-quarter-assets style="min-width:0"':''}>`;
+  let svg=`<svg viewBox="0 0 ${w} ${h}" id="svg_${id}" ${opt.coverageRemainder?'data-pb-quarter-bonds':'data-pb-quarter-assets'} style="min-width:0">`;
   // Match the 900-unit mini-chart axes after this SVG is scaled to its container.
   const axisText=opt.matchMiniAxes?`class="chart-axis-label" style="font-size:${w<500?11:10*w/900}px"`:`font-size="11" fill="#7b8a98"`;
   const regularTicks=Array.from({length:5},(_,i)=>ymax*i/4);
@@ -387,44 +391,26 @@ function stackArea(rows,keys,opt={}){
   const ticks=ref==null?regularTicks:[...regularTicks.filter(v=>Math.abs(v-ref)>ymax/4*.15),ref].sort((a,b)=>a-b);
   ticks.forEach(v=>{const y=Y(v);svg+=`<line x1="${pl}" y1="${y.toFixed(1)}" x2="${w-pr}" y2="${y.toFixed(1)}" stroke="#e1e8ec"/><text x="${pl-5}" y="${(y+3).toFixed(1)}" text-anchor="end" ${axisText}>${v.toFixed(0)}%</text>`;});
   if(opt.refLine!=null){const y=Y(opt.refLine);svg+=`<line x1="${pl}" y1="${y.toFixed(1)}" x2="${w-pr}" y2="${y.toFixed(1)}" stroke="#c0392b" stroke-width="1.4" stroke-dasharray="5,4"/>`;}
-  const slots=opt.quarterAssets?ReviewCore.quarterSlots(rows.map(row=>row.dt)):null;
-  if(slots){
-    const tickCount=Math.min(w<500?3:5,slots.length);
-    const ticks=Array.from({length:tickCount},(_,i)=>slots[Math.round(i*(slots.length-1)/Math.max(1,tickCount-1))]);
-    for(const tick of ticks){
-      const cx=pl+(tick.start+tick.end)*pw/2;
-      svg+=`<text x="${cx}" y="${h-7}" text-anchor="${tick===slots[0]?'start':tick===slots.at(-1)?'end':'middle'}" ${axisText}>${esc(tick.label)}</text>`;
-    }
-  }else xTicks(x0,x1).forEach(([dt,lb])=>{const x=X(+new Date(dt));svg+=`<text x="${x.toFixed(1)}" y="${h-7}" text-anchor="middle" ${axisText}>${lb}</text>`;});
+  const tickCount=Math.min(w<500?3:5,slots.length);
+  const dateTicks=Array.from({length:tickCount},(_,i)=>slots[Math.round(i*(slots.length-1)/Math.max(1,tickCount-1))]);
+  for(const tick of dateTicks){
+    const cx=pl+(tick.start+tick.end)*pw/2;
+    svg+=`<text x="${cx}" y="${h-7}" text-anchor="${tick===slots[0]?'start':tick===slots.at(-1)?'end':'middle'}" ${axisText}>${esc(tick.label)}</text>`;
+  }
   const colors=opt.colors||SC,names=opt.names||SCN;
-  const geometryKeys=opt.bottomKeys?[...opt.bottomKeys,...keys.filter(k=>!opt.bottomKeys.includes(k))]:keys;
-  const geometryValues=rows.map(r=>geometryKeys.map(k=>opt.coverageRemainder && typeof r.other==='number' && Number.isFinite(r.other) && (r[k]==null) ? 0 : r[k]));
-  if(slots){
-    const reports=ReviewCore.stackColumns(rows.map(r=>r.dt),geometryValues);
-    for(const slot of slots){
-      if(slot.index===null)continue;
-      const report=reports[slot.index];
-      for(const band of report.bands){
-        if(band.value<=0)continue;
-        const k=geometryKeys[band.layer];
-        svg+=`<rect data-stack-report="${report.date}" data-stack-layer="${k}" x="${pl+slot.start*pw}" y="${Y(band.upper)}" width="${(slot.end-slot.start)*pw}" height="${Y(band.lower)-Y(band.upper)}" fill="${colors[k]}" opacity="0.85"><title>${report.date} · ${esc(names[k])} ${NN(band.value,2)}%</title></rect>`;
-      }
+  for(const slot of slots){
+    if(slot.index===null)continue;
+    const report=reports[slot.index];
+    for(const band of report.bands){
+      if(band.value<=0)continue;
+      const k=geometryKeys[band.layer];
+      svg+=`<rect data-stack-report="${report.date}" data-stack-layer="${k}" x="${pl+slot.start*pw}" y="${Y(band.upper)}" width="${(slot.end-slot.start)*pw}" height="${Y(band.lower)-Y(band.upper)}" fill="${colors[k]}" opacity="0.85"><title>${report.date} · ${esc(names[k])} ${NN(band.value,2)}%</title></rect>`;
     }
-  }else{
-    const geometry=ReviewCore.stackAreas(rows.map(r=>r.dt),geometryValues,{left:pl,right:w-pr,orderByCoverage:true});
-    geometry.segments.forEach(s=>s.bands.forEach(b=>{
-      const k=geometryKeys[b.layer],tag=`data-stack-layer="${k}" data-stack-start="${s.start}" data-stack-end="${s.end}" data-stack-mask="${s.signature}"`;
-      if(b.points.length===1){const p=b.points[0];if(p.value===0)return;svg+=`<circle data-stack-point ${tag} cx="${p.x}" cy="${Y(p.upper)}" r="2.5" fill="${colors[k]}"><title>${p.date} · ${esc(names[k])} ${NN(p.value,2)}%</title></circle>`;return;}
-      const points=[...b.points.map(p=>`${p.x},${Y(p.upper)}`),...b.points.slice().reverse().map(p=>`${p.x},${Y(p.lower)}`)].join(' ');
-      svg+=`<polygon ${tag} points="${points}" fill="${colors[k]}" opacity="0.85" stroke="none"><title>${s.start} — ${s.end} · ${esc(names[k])}</title></polygon>`;
-    }));
   }
   svg+=`<rect class="hit" id="hit_${id}" x="${pl}" y="${pt}" width="${pw}" height="${ph}" fill="transparent"/>`;
   svg+=`<line id="vl_${id}" pointer-events="none" x1="${pl}" y1="${pt}" x2="${pl}" y2="${pt+ph}" stroke="#8a99a8" stroke-width="1" opacity="0"/>`;
   svg+=`</svg>`;
-  CHART_GEOM[id]={pl,pr,pt,pb,pw,ph,x0,x1,xs};
-  stackArea.lastId=id;
-  setTimeout(()=>wireStackArea(id,rows,keys,{pl,pr,pt,pb,pw,ph,x0,x1,xs,colors,names,emptyPercentZero:opt.emptyPercentZero,slots}),0);
+  setTimeout(()=>wireStackArea(id,rows,keys,{pl,pw,colors,names,emptyPercentZero:opt.emptyPercentZero,slots,assetAllocation:opt.assetAllocation}),0);
   // ★2026-08-17 全期为 0 的科目:图例保留但灰化。判据是该键在所有报告期都不>0。
   const missingValue=v=>typeof v!=="number" || !Number.isFinite(v);
   const lgZero=k=>rows.every(r=>!missingValue(r[k]) && r[k]===0);
@@ -435,7 +421,7 @@ function stackArea(rows,keys,opt={}){
     return `<span class="${z?"lg-zero":""}"${z?(opt.emptyLegendLabel?' title="现有记录中无正值"':' title="现有记录中该科目全期为0%"'):missing&&zeroEmpty?' title="源字段为空，按显示设置展示0.00%"':""}>`
       +`<i class="sw" style="height:10px;width:10px;border-radius:2px;background:${colors[k]}"></i>${names[k]}`
       +`${opt.emptyLegendLabel?(z?"（"+esc(opt.emptyLegendLabel)+"）":""):opt.legendNamesOnly?"":k==="enterprise"&&typeof rows.at(-1).enterprise_detail==="number"&&typeof rows.at(-1).corp==="number"?"（计入信用债）":rows.at(-1).denominator_missing&&rows.at(-1).known_numerators?.includes(k)?"（—）":lgMissing(k)||missing?(zeroEmpty?"（0.00%）":"（—）"):z?(opt.emptyPercentZero?"（0.00%）":"（0%）"):""}</span>`;
-  }).join("")+`</div>`+(opt.coverageRemainder||opt.hideNote?'':'<p class="method-note">色带按实际可得报告连接；本层或下层的显式缺项变化处断开，未补造缺失报告。</p>');
+  }).join("")+`</div>`;
 }
 function wireStackArea(id,rows,keys,g){
   const hit=document.getElementById("hit_"+id),vl=document.getElementById("vl_"+id);
@@ -443,42 +429,33 @@ function wireStackArea(id,rows,keys,g){
   const move=ev=>{
     const r=hit.getBoundingClientRect();
     const f=Math.max(0,Math.min(1,r.width?(ev.clientX-r.left)/r.width:0));
-    const sx=g.pl+f*g.pw,t=g.x0+f*(g.x1-g.x0);
+    const sx=g.pl+f*g.pw;
     vl.setAttribute("x1",sx);vl.setAttribute("x2",sx);vl.setAttribute("opacity","1");
-    let bi;
-    if(g.slots){
-      const slot=g.slots.find(s=>f<s.end)||g.slots.at(-1);
-      bi=slot.index;
-      if(bi===null){showTT(`<div>${esc(slot.label)}</div>当季报告缺失`,ev);return;}
-    }else{
-      bi=0;let bd=Infinity;
-      g.xs.forEach((x,i)=>{const dd=Math.abs(x-t);if(dd<bd){bd=dd;bi=i;}});
-    }
-    const row=rows[bi];
+    const slot=g.slots.find(s=>f<s.end)||g.slots.at(-1);
+    if(slot.index===null){showTT(`<div>${esc(slot.label)}</div>当季报告缺失`,ev);return;}
+    const row=rows[slot.index];
     // The zero display convention is limited to bond components with a known denominator.
     const percent=value=>typeof value==='number'&&Number.isFinite(value)
       ?(g.emptyPercentZero&&value===0?'0.00%':NN(value,4)+'%')
       :g.emptyPercentZero&&!row.denominator_missing?'0.00%':'—';
-    const lines=keys.map(k=>`<span style="color:${g.colors[k]}">●</span> ${g.names[k]}: <b>${typeof row[k]==="number" && Number.isFinite(row[k])?percent(row[k]):row.credit_parent_known&&['enterprise','cp','mtn'].includes(k)?"计入信用债":percent(row[k])}</b>`).join("<br>");
+    const lines=keys.map(k=>`<span style="color:${g.colors[k]}">●</span> ${g.names[k]}: <b>${typeof row[k]==="number" && Number.isFinite(row[k])?((row[k]<0)?String(Number(row[k].toPrecision(7)))+'%':percent(row[k])):row.credit_parent_known&&['enterprise','cp','mtn'].includes(k)?"计入信用债":percent(row[k])}</b>`).join("<br>");
     const details=keys.includes('corp')?[['enterprise_detail','企业债'],['commercial_paper_detail','短期融资券'],['medium_term_note_detail','中期票据']]:[];
     const detailHTML=details.some(([k])=>typeof row[k]==='number'&&Number.isFinite(row[k]))
       ?`<div style="margin-top:6px;opacity:.75">信用债细项 · 占净值</div>`+details.map(([k,label])=>`${label}: <b>${percent(row[k])}</b>`).join('<br>'):'';
     const scope=keys.includes('bond')&&row.asset_bond_scope
       ?`<div style="margin-top:6px;opacity:.75">${row.asset_bond_scope==='excluding_abs'?'本期色带为债券（不含ABS）；ABS：—':'本期固定收益含ABS'}</div>`:'';
-    const empty=g.slots&&keys.every(k=>!Number.isFinite(row[k]))?'<div>本期资产分项均缺失</div>':'';
-    showTT(`<div style="opacity:.75">${esc(row.dt)}</div>${empty}${lines}${detailHTML}${scope}`,ev);
+    const empty=keys.every(k=>!Number.isFinite(row[k]))?'<div>本期分项比例均不可用</div>':'';
+    showTT(`<div style="opacity:.75">${esc(row.dt)}</div>${empty}${lines}${detailHTML}${scope}${quarterStackReadout(row,keys,g.assetAllocation)}`,ev);
   };
-  hit.addEventListener(g.slots?'pointermove':'mousemove',move);
+  hit.addEventListener('pointermove',move);
   const clear=()=>{hideTT();vl.setAttribute("opacity","0");};
-  if(g.slots){
-    const outside=ev=>{if(ev.target!==hit)clear();};
-    hit.addEventListener('pointerdown',ev=>{
-      move(ev);
-      if(ev.pointerType==='touch')document.addEventListener('pointerdown',outside,{once:true,capture:true});
-    });
-    hit.addEventListener('pointercancel',clear);
-    hit.addEventListener('pointerleave',ev=>{if(ev.pointerType!=='touch')clear();});
-  }else hit.addEventListener('mouseleave',clear);
+  const outside=ev=>{if(ev.target!==hit)clear();};
+  hit.addEventListener('pointerdown',ev=>{
+    move(ev);
+    if(ev.pointerType==='touch')document.addEventListener('pointerdown',outside,{once:true,capture:true});
+  });
+  hit.addEventListener('pointercancel',clear);
+  hit.addEventListener('pointerleave',ev=>{if(ev.pointerType!=='touch')clear();});
 }
 function barChart(items,opt={}){
   const w=opt.w||700,h=opt.h||200,pl=44,pr=14,pt=16,pb=30,pw=w-pl-pr,ph=h-pt-pb;
@@ -1010,12 +987,28 @@ function pureBondAssetRows(style) {
   });
 }
 
+function nonpositiveAssetNav(row){
+  return Number.isFinite(row.na) && row.na<=0;
+}
+function quarterStackReadout(row,keys,assetAllocation){
+  if(nonpositiveAssetNav(row) && (assetAllocation || row.denominator_basis==='nav'))return '<div>本期净资产非正，占净资产构成留空。以上为来源记录的比率。</div>';
+  if(!keys.some(k=>row[k]<0))return '';
+  const positive=keys.reduce((sum,k)=>sum+(row[k]>0?row[k]:0),0);
+  const signed=keys.reduce((sum,k)=>sum+(Number.isFinite(row[k])?row[k]:0),0);
+  const total=assetAllocation
+    ?`报告总资产／净资产：${Number.isFinite(row.lev)?NN(row.lev*100,2)+'%':'—'}`
+    :`报告持债合计：${Number.isFinite(row.report_total)?NN(row.report_total,4)+'%':'—'}`;
+  const digits=assetAllocation?2:4;
+  return `<div>负值按来源列示，仅正值计入色带。</div><div>绘图正项合计：${NN(positive,digits)}%<br>已披露分项带符号合计：${NN(signed,digits)}%<br>${total}</div>`;
+}
 function renderAlloc(d,options={}){
   const style=pureBondAssetRows(d.alloc.style||[]);
   const partial=style.filter(r=>r.asset_bond_scope==='excluding_abs');
   const names=partial.length?{...ACN,bond:'债券及ABS（已披露部分）'}:ACN;
-  const assetChart=stackArea(style,AKEYS,{h:220,colors:AC,names,refLine:100,quarterAssets:true,bottomKeys:["cash","othasset"],matchMiniAxes:true,emptyLegendLabel:"无正值",hideNote:true});
-  return sub("资产分布","各季度末披露快照 · 占净资产，可超过100% · 空白季度无可画数据",assetChart)+
+  const assetChart=stackArea(style,AKEYS,{h:220,assetAllocation:true,colors:AC,names,refLine:100,bottomKeys:["cash","othasset"],matchMiniAxes:true,emptyLegendLabel:"无正值"});
+  const flagged=style.filter(row=>nonpositiveAssetNav(row)||AKEYS.some(k=>row[k]<0)).length;
+  const note=flagged?`<p class="method-note">${flagged} 期含负值或净资产非正。选中对应季度可核对原始比例。正净资产季度仅堆叠正值，净资产非正的季度留空。</p>`:'';
+  return sub("资产分布","各季度末披露快照 · 占净资产，可超过100% · 空白季度无可画数据",assetChart+note)+
     (options.includeDuration===false?"":sub("日频久期估计","年",`<div id="durkfWrap">${durKFBlock(d)}</div>`));
 }
 
@@ -1049,7 +1042,7 @@ function pureBondStructureRows(style, basis, keys) {
       ? (typed ? r.fixed_income_total_including_abs : r.bond)
       : (typed ? r.bond_total_excluding_abs : finite(r.bond) && finite(r.absv) ? r.bond-r.absv : null);
     const valid = finite(denominator) && denominator > 0;
-    const out = {dt:r.dt, denominator, denominator_basis:basis, enterprise_detail:r.enterprise_detail, commercial_paper_detail:r.commercial_paper, medium_term_note_detail:r.medium_term_note, credit_parent_known:finite(r.corp), credit_partial:!finite(r.corp)&&[r.enterprise_detail,r.commercial_paper,r.medium_term_note].some(finite), denominator_missing:!valid,
+    const out = {dt:r.dt, na:r.na, denominator, denominator_basis:basis, enterprise_detail:r.enterprise_detail, commercial_paper_detail:r.commercial_paper, medium_term_note_detail:r.medium_term_note, credit_parent_known:finite(r.corp), credit_partial:!finite(r.corp)&&[r.enterprise_detail,r.commercial_paper,r.medium_term_note].some(finite), denominator_missing:!valid,
       known_numerators:keys.filter(k=>finite(r[k])), denominator_status:typed ? 'same_report_typed' : 'legacy_fixed_income'};
     keys.forEach(k => {out[k] = valid && finite(r[k]) ? r[k]/denominator*100 : null;});
     const total = basis === 'nav'
@@ -1085,7 +1078,9 @@ function pureBondStructurePanel(d,basis){
   const summary=last?'<div class="metric-grid-in" style="grid-template-columns:repeat(4,1fr)">'+keys.filter(k=>k!=='other'&&!(k==='enterprise'&&valid(last.corp))&&!(k==='unscoped_corporate'&&!valid(source?.unscoped_corporate)&&(valid(source?.corp)||valid(source?.enterprise)))).map(k=>`<div class="rmetric"><span>${SCN[k]}</span><strong>${k==='enterprise'&&valid(source?.enterprise_detail)&&valid(source?.corp)?'计入信用债':valid(last[k])?NN(last[k],2)+'%':emptyPercent}</strong></div>`).join('')+'</div>':'';
   const creditDetails=source&&['enterprise_detail','commercial_paper','medium_term_note'].some(k=>valid(source[k]))?'<details class="selection-method"><summary>信用债细项 · 占基金净值</summary><div class="metric-grid-in" style="grid-template-columns:repeat(3,1fr)">'+[['enterprise_detail','企业债'],['commercial_paper','短期融资券'],['medium_term_note','中期票据']].map(([k,label])=>`<div class="rmetric"><span>${label}</span><strong>${valid(source[k])?NN(source[k],4)+'%':'0.00%'}</strong></div>`).join('')+'</div></details>':'';
   const conflictNote=conflicts.length?`<p class="method-note">${conflicts.length}期已知券种合计与报告总额不一致，保留原数值供核对，未按100%调整。</p>`:'';
-  return note+conflictNote+chart+summary+creditDetails;
+  const flagged=bStyle.filter(r=>keys.some(k=>r[k]<0) || (basis==='nav'&&nonpositiveAssetNav(r))).length;
+  const signedNote=flagged?`<p class="method-note">${flagged}期含负比例或非正净资产。选中季度可核对带符号的比例和报告合计；负比例不绘成色带。</p>`:'';
+  return note+conflictNote+chart+signedNote+summary+creditDetails;
 }
 function switchPureBondBasis(basis){
   const host=document.getElementById('pureBondStructureChart');
