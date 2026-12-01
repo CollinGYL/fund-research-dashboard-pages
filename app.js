@@ -937,10 +937,61 @@ function expandPerformanceCatalog() {
     syncSubtypeButtons();
     updateListCopy();
     renderFunds();
+    const activeInput = document.activeElement;
+    if (activeInput?.matches('#fund-search, #header-fund-search') && activeInput.value.trim()) renderSuggestions(activeInput);
   }).catch(error => {
     fullCatalogError = error;
     renderFunds();
   }).finally(() => { fullCatalogRequest = null; });
+}
+
+let homeDirectoryRequest = null;
+
+function adoptHomeDirectory(payload) {
+  const subtype = filter.value;
+  catalog = window.HomePerformance.open(payload);
+  funds = catalog.funds.map(fund => BondCBFusion.adaptFund(fund)).filter(isVisibleWebsiteFund);
+  searchTextByCode.clear();
+  updateSubtypeFilter();
+  if ([...filter.options].some(option => option.value === subtype)) filter.value = subtype;
+  syncSubtypeButtons();
+  updateListCopy();
+}
+
+// An initial page contains exact, pre-ranked-in-catalog-order rows and full population counts.
+// Only use it for the query that produced those rows. All other queries use the complete scope.
+function firstPageForControls() {
+  const group = catalog?.firstGroups?.[activeCategory];
+  const page = group?.pages?.[filter.value || 'all'];
+  if (!page || listView !== 'performance' || lifecyclePoolScope !== 'current' || navDateScope !== 'latest'
+      || search.value.trim() || sortState.key || classificationRankState.name || ageFilter !== 'all'
+      || fundSizeFilterState !== 'all' || activeEquityProfileFilter !== 'all' || dataFilter !== 'all'
+      || hasJointPerformanceFilters() || (selectedComparisonCodes.size && [...selectedComparisonCodes].some(code=>!funds.some(f=>f.code===code)))) return null;
+  if (currentPage > Math.max(1,Math.ceil(page.count / PAGE_SIZE)) || Math.min(currentPage * PAGE_SIZE, page.count) > page.codes.length) return null;
+  return {page, group};
+}
+
+function requestHomeScope(scope, headerSearch = false) {
+  if (!headerSearch) {
+    saveListQuery();
+    resultCount.textContent = '正在读取当前条件所需的完整目录…';
+    grid.innerHTML = '<tr><td class="empty-state">正在读取全部候选，筛选条件已保留。</td></tr>';
+    listSearchCandidates = [];
+  }
+  if (fullCatalogError || fullCatalogRequest) { expandPerformanceCatalog(); return; }
+  if (homeDirectoryRequest?.scope === scope) return;
+  const intent = {scope};
+  homeDirectoryRequest = intent;
+  const relevant = () => homeDirectoryRequest === intent && catalog?.homePerformance && !fullCatalogRequest && (scope === 'all' || activeCategory === scope);
+  window.HomePerformance.directory(scope, catalog.generated_at, loadHomepageScript).then(payload => {
+    if (!relevant()) return;
+    adoptHomeDirectory(payload);
+    renderFunds();
+    const input = document.activeElement;
+    if (input?.matches('#fund-search, #header-fund-search') && input.value.trim()) renderSuggestions(input);
+  }).catch(error => {
+    if (relevant()) { console.warn('检索分组切回完整目录：' + error.message); expandPerformanceCatalog(); }
+  }).finally(() => { if (homeDirectoryRequest === intent) homeDirectoryRequest = null; });
 }
 
 function renderFunds(refreshOpenSuggestions = true) {
@@ -952,6 +1003,12 @@ function renderFunds(refreshOpenSuggestions = true) {
     expandPerformanceCatalog();
     return;
   }
+  if (catalog.directoryScope && !catalog.firstGroups && catalog.directoryScope !== activeCategory) {
+    if (window.HomePerformance.first?.generated_at === catalog.generated_at) adoptHomeDirectory(window.HomePerformance.first);
+    else { requestHomeScope(activeCategory); return; }
+  }
+  const firstPage = catalog.firstGroups ? firstPageForControls() : null;
+  if (catalog.firstGroups && !firstPage) { requestHomeScope(activeCategory); return; }
   listSearchCandidates = [];
   // A restored weight sort needs complete weights; the homepage summary only
   // contains each fund's largest category and cannot produce a valid ranking.
@@ -1012,14 +1069,21 @@ function renderFunds(refreshOpenSuggestions = true) {
     grid.innerHTML = `<tr><td colspan="${listHead.querySelectorAll('th').length}" class="empty-state">请恢复最新净值日以应用收益/回撤条件，或 <button type="button" data-clear-joint-performance>清除收益/回撤条件，查看历史列表</button>。规模筛选会保留。</td></tr>`;
     pagination.innerHTML = ''; document.querySelector('#fund-pagination-top').innerHTML = ''; return;
   }
-  const visible = filteredFunds();
+  let visible;
+  if (firstPage) {
+    const byCode = new Map(funds.map(fund => [fund.code,fund]));
+    visible = firstPage.page.codes.map(code => byCode.get(code));
+  } else visible = filteredFunds();
+  const total = firstPage?.page.count ?? visible.length;
   listSearchCandidates = visible;
-  currentPage = Math.max(1, Math.min(currentPage, Math.max(1, Math.ceil(visible.length / PAGE_SIZE))));
+  currentPage = Math.max(1, Math.min(currentPage, Math.max(1, Math.ceil(total / PAGE_SIZE))));
   saveListQuery();
   const start = (currentPage - 1) * PAGE_SIZE;
   const pageItems = visible.slice(start, start + PAGE_SIZE);
   queueHistoricalPage(pageItems);
-  resultCount.textContent = listResultCountText(visible);
+  resultCount.textContent = firstPage
+    ? `分类总数 ${firstPage.group.current.toLocaleString('zh-CN')}只 · 净值日期范围可用 ${total.toLocaleString('zh-CN')}只 · 当前结果 ${total.toLocaleString('zh-CN')}只`
+    : listResultCountText(visible);
   const focused = document.activeElement;
   const focusedSort = focused?.dataset?.sortKey && listHead.contains(focused) ? focused.dataset : null;
   renderListHead();
@@ -1050,7 +1114,7 @@ function renderFunds(refreshOpenSuggestions = true) {
     ? pageItems.map(fundRow).join("")
     : `<tr><td colspan="${columnCount}" class="empty-state fund-search-empty">没有找到匹配的基金。${searchAll || searchHistory ? `<div class="fund-search-empty-actions">${searchAll}${searchHistory}</div>` : ''}</td></tr>`;
   prepareMobileFundCards();
-  renderPagination(visible.length);
+  renderPagination(total);
   renderDecisionControls(visible);
   if (refreshOpenSuggestions && document.activeElement === search && search.value.trim() && !suggestionList.hidden) renderSuggestions(search);
   requestAnimationFrame(syncTopScrollbar);
@@ -1091,7 +1155,7 @@ function restoreListQuery() {
   lifecyclePoolScope=q.get("pool")==="history"?"history":"current";
   selectedComparisonCodes.clear();
   for (const code of (q.get('compare') || '').split(',').slice(0,4)) {
-    if (/^\d{6}\.(OF|SH|SZ)$/.test(code) && funds.some(fund => fund.code === code) && FundLifecycle.currentCompareEligible(code)) selectedComparisonCodes.add(code);
+    if (/^\d{6}\.(OF|SH|SZ)$/.test(code) && (catalog?.firstGroups || funds.some(fund => fund.code === code)) && FundLifecycle.currentCompareEligible(code)) selectedComparisonCodes.add(code);
   }
   if (['performance','portfolio','changes','complete'].includes(q.get('view'))) listView=q.get('view');
   if ([10,25,50].includes(Number(q.get('perPage')))) PAGE_SIZE=Number(q.get('perPage'));
@@ -1121,7 +1185,10 @@ function restoreListQuery() {
 function updateSubtypeFilter() {
   const counts = new Map();
   const subtypeOrder = { pure_bond_long: 0, pure_bond_short: 1, primary_bond: 0, secondary_bond: 1 };
-  categoryFunds().forEach((fund) => counts.set(fund.internal_category, { label: fund.subtype, count: (counts.get(fund.internal_category)?.count || 0) + 1 }));
+  const firstCounts = catalog?.firstGroups?.[activeCategory]?.subtypes;
+  if (firstCounts && lifecyclePoolScope === 'current') {
+    for (const [key,value] of Object.entries(firstCounts)) counts.set(key,value);
+  } else categoryFunds().forEach((fund) => counts.set(fund.internal_category, { label: fund.subtype, count: (counts.get(fund.internal_category)?.count || 0) + 1 }));
   filter.innerHTML = '<option value="all">全部子类</option>' + [...counts.entries()]
     .sort((left, right) => (subtypeOrder[left[0]] ?? 99) - (subtypeOrder[right[0]] ?? 99) || left[1].label.localeCompare(right[1].label, "zh-CN"))
     .map(([value, item]) => `<option value="${escapeHtml(value)}">${escapeHtml(item.label)}（${item.count}）</option>`)
@@ -1139,14 +1206,15 @@ function updateSubtypeFilter() {
 
 function updateListCopy() {
   const label = CATEGORY_LABELS[activeCategory];
+  const scopeSize = catalog?.firstGroups?.[activeCategory]?.current ?? categoryFunds().length;
   const title = activeCategory === "all" ? label : `${label}列表`;
   if (dataNotes) dataNotes.hidden = activeCategory !== "all";
   if (dataNotesLink) dataNotesLink.hidden = activeCategory !== "all";
   if (workspaceTitle) workspaceTitle.textContent = label;
   if (listTitle) listTitle.textContent = title;
   if (listDescription) listDescription.textContent = activeCategory === "active-equity"
-    ? `按基金主体合并份额，当前主动权益范围共 ${categoryFunds().length.toLocaleString("zh-CN")} 只；已移除量化策略产品。`
-    : `按基金主体合并份额，当前分类共 ${categoryFunds().length.toLocaleString("zh-CN")} 只；点击基金进入对应研究模块。`;
+    ? `按基金主体合并份额，当前主动权益范围共 ${scopeSize.toLocaleString("zh-CN")} 只；已移除量化策略产品。`
+    : `按基金主体合并份额，当前分类共 ${scopeSize.toLocaleString("zh-CN")} 只；点击基金进入对应研究模块。`;
   if (methodologyNote) methodologyNote.textContent = activeCategory === "active-equity"
       ? "主动权益按所列产品范围展示。任期按现任团队最后一位经理加入日计算；同类位置按相同净值日、同一子类排名。"
     : activeCategory === "pure-bond"
@@ -1168,6 +1236,11 @@ function closeSuggestions() {
 function renderSuggestions(input = search) {
   const keyword = input.value.trim().toLowerCase();
   if (!keyword) return closeSuggestions();
+  if (input !== search && catalog?.directoryScope) {
+    closeSuggestions();
+    requestHomeScope('all', true);
+    return;
+  }
   if (input === search) {
     suggestedFunds = listSearchCandidates.slice(0, 10);
   } else {
@@ -1438,7 +1511,7 @@ let lifecycleRequest = null;
 function loadCatalogLifecycle() {
   const read = () => {
     const value = window.FUND_LIFECYCLE_DATA;
-    return value?.schema_version === 1 && value.records && value.aliases ? value : null;
+    return value?.schema_version === 1 && !value.home_partial && value.records && value.aliases ? value : null;
   };
   if (read()) return Promise.resolve(read());
   if (!lifecycleRequest) {
@@ -1501,11 +1574,18 @@ function initializeCatalog() {
   let catalogLoading;
   if (window.HomePerformance && !window.FUND_DASHBOARD_CATALOG) {
     window.HomePerformance.standard = standard;
-    const quick = () => window.HomePerformance.open(window.FUND_HOME_PERFORMANCE);
-    const primary = loadHomepageScript('https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/home_performance.js?v=home-v1', '收益风险目录', quick, {timeout:8000, retry:false});
+    const first = () => {
+      const payload = window.FUND_HOME_FIRST_PAGE;
+      if (!payload?.ready || !payload.groups?.all) throw Error('第一页目录暂未生成');
+      window.HomePerformance.first = payload;
+      return window.HomePerformance.open(payload);
+    };
+    const primary = loadHomepageScript('https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/home_first_page.js?v=first-v1', '第一页基金目录', first, {timeout:30000, retry:false});
     catalogLoading = Promise.all([primary, ensureHomepageHelpers()]).then(([value]) => value).catch(error => {
-      console.warn('收益风险目录切换到完整目录：' + error.message);
-      return standard();
+      console.warn('第一页目录切换至完整检索数据：' + error.message);
+      const read = () => window.HomePerformance.open(window.FUND_HOME_PERFORMANCE);
+      return Promise.all([loadHomepageScript('https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/home_performance.js?v=home-v1', '收益风险目录', read, {timeout:45000,retry:false}), ensureHomepageHelpers()])
+        .then(([value]) => value).catch(() => standard());
     });
   } else {
     catalogLoading = standard();
@@ -1517,16 +1597,17 @@ function initializeCatalog() {
     classificationNameCache = {};
     legacyFunds = [];
     analysisFunds = {};
-    document.querySelector("#fund-count").textContent = funds.length.toLocaleString("zh-CN");
+    const totalVisible = catalogData.globalVisibleCount ?? funds.length;
+    document.querySelector("#fund-count").textContent = totalVisible.toLocaleString("zh-CN");
     const visibleScopeNote=document.querySelector('#visible-scope-note');
-    if (visibleScopeNote) visibleScopeNote.textContent=`四类目录收录 ${funds.length.toLocaleString("zh-CN")} 个基金主体，覆盖主动权益、纯债、混合债基和转债；列表按基金范围与实际净值日期筛选。下表列出代表基金的数据日期，具体日期以各基金页面为准。`;
+    if (visibleScopeNote) visibleScopeNote.textContent=`四类目录收录 ${totalVisible.toLocaleString("zh-CN")} 个基金主体，覆盖主动权益、纯债、混合债基和转债；列表按基金范围与实际净值日期筛选。下表列出代表基金的数据日期，具体日期以各基金页面为准。`;
     renderCoverageDates(funds);
     document.querySelector("#update-date").textContent = catalogData.source?.nav_latest || catalogData.as_of || '待更新';
     document.querySelector("#catalog-published-date").textContent = catalogData.generated_at?.slice(0, 10) || '—';
     const completion = document.querySelector("#completed-category-label");
     if (completion) completion.textContent = "四类目录";
     const completionNote = document.querySelector("#completed-category-note");
-    if (completionNote) completionNote.textContent = `${funds.length.toLocaleString("zh-CN")}个基金主体`;
+    if (completionNote) completionNote.textContent = `${totalVisible.toLocaleString("zh-CN")}个基金主体`;
     document.querySelectorAll("[data-active-equity-section]").forEach((section) => { section.hidden = true; });
     restoreListQuery();
     updateSubtypeFilter();

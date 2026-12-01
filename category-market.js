@@ -195,12 +195,28 @@ function top(){
  return scope+`<p class="summary">${line}</p><div class="cards">${cards}</div>`;
 }
 function searchBox(){
- const example=lookupExamples[k]||g().members[Math.floor(g().members.length/2)][0].slice(0,6);
+ const members=k==='hybrid'?data.hybridDirectory:g().members;
+ const example=lookupExamples[k]||g().lookupExample||members?.[Math.floor(members.length/2)]?.[0]?.slice(0,6)||'';
  return `<div class="lookup"><label for="lookup">${k==='hybrid'?'我的基金属于哪一类？':'我的基金在什么位置？'}</label><input type="search" id="lookup" placeholder="输入基金名称或代码" autocomplete="off"><button class="linkbtn" id="example" data-q="${esc(example)}">试查 ${esc(example)}</button></div><div id="result" class="result" aria-live="polite"></div>`;
 }
+let lookupData=null;
 function showSearch(query){
- const out=$('#result'),members=k==='hybrid'?data.hybridDirectory:g().members;
+ const out=$('#result'),members=k==='hybrid'?data.hybridDirectory:(g().members||lookupData?.windows?.[period]?.[k]);
  if(!query.trim()){out.className='result';out.innerHTML='';return;}
+ if(!Array.isArray(members)){
+   const input=$('#lookup');
+   out.className='result show';out.textContent='正在读取同类基金位置…';
+   loadLookup(data.lookup_version).then(value=>{
+     lookupData=value;
+     if($('#lookup')===input && input.value===query)showSearch(query);
+   }).catch(error=>{
+     if($('#lookup')!==input || input.value!==query)return;
+     out.textContent=error.message+' ';
+     const retry=document.createElement('button');retry.type='button';retry.textContent='重试基金定位';
+     retry.onclick=()=>showSearch(input.value);out.append(retry);
+   });
+   return;
+ }
  const matches=members.filter(r=>r[0].toLowerCase().includes(query.trim().toLowerCase())||r[1].includes(query.trim()));
  out.className='result show';
  if(!matches.length){
@@ -250,7 +266,7 @@ function draw(){
  $('#mixed-nav').hidden=!mixed();
  $('#mixed-nav').innerHTML=mixed()?['hybrid','first','second'].map(id=>`<button data-sub="${id}" aria-pressed="${k===id}">${id==='hybrid'?'两类总览':names[id]}</button>`).join(''):'';
  root.querySelector('.seg').innerHTML=Object.entries({'1w':'近一周','1m':'近一月','3m':'近三月'}).map(([id,label])=>`<button data-win="${id}" aria-pressed="${id===period}">${label}</button>`).join('');
- $('#title').textContent=k==='hybrid'?'混合债基 · 选择研究类别':funds[k]+'市场概览';const catalogDate=window.FUND_DASHBOARD_CATALOG?.as_of || window.FUND_HOME_PERFORMANCE?.as_of || data.asof;
+ $('#title').textContent=k==='hybrid'?'混合债基 · 选择研究类别':funds[k]+'市场概览';const catalogDate=window.FUND_DASHBOARD_CATALOG?.as_of || window.FUND_HOME_FIRST_PAGE?.as_of || window.FUND_HOME_PERFORMANCE?.as_of || data.asof;
  $('#dates').textContent=d.start+' 至 '+data.end+(catalogDate>data.end?' · 目录截至 '+catalogDate+'，概览等待同期数据':'');
  if(k==='hybrid'){
    $('#body').innerHTML=searchBox()+subtype()+market()+methods();
@@ -290,11 +306,23 @@ root.addEventListener('input',e=>{if(e.target.id==='lookup'){chosen=e.target.val
 
 draw();
 }
-let marketVersion, marketRequest;
+let marketVersion, marketRequest, lookupVersion, lookupRequest;
+function loadLookup(version) {
+ if(!lookupRequest||lookupVersion!==version){
+  lookupVersion=version;
+  const check=()=>window.FUND_HOME_MARKET_LOOKUP?.version===version?window.FUND_HOME_MARKET_LOOKUP:null;
+  const request=loadHomepageScript('https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/home_market_lookup.js?v='+encodeURIComponent(version),'市场基金位置',check);
+  lookupRequest=request;
+  request.catch(()=>{if(lookupRequest===request)lookupRequest=null;});
+ }
+ return lookupRequest;
+}
 function loadMarket(version) {
  if (!marketRequest || marketVersion !== version) {
   marketVersion = version;
-  const request = loadHomepageScript('https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/category_market.js?v='+encodeURIComponent(version||''),'分类市场行情',()=>window.FUND_CATEGORY_MARKET);
+  const query = '?v='+encodeURIComponent(version||'');
+  const request = loadHomepageScript('https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/home_market_charts.js'+query,'分类市场行情',()=>window.FUND_HOME_MARKET_CHARTS?.lookup_version?window.FUND_HOME_MARKET_CHARTS:null,{timeout:30000,retry:false})
+   .catch(()=>loadHomepageScript('https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/category_market.js'+query,'分类市场行情',()=>window.FUND_CATEGORY_MARKET));
   marketRequest = request;
   request.catch(()=>{if(marketRequest===request)marketRequest=null;});
  }

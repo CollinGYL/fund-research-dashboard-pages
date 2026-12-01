@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-01T11:35:08+08:00",
+  "generatedAt": "2026-12-01T14:43:18+08:00",
   "source": "dist/web_release/frontend",
   "dataOrigin": "https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com",
   "frontendFiles": {
     "app.js": {
-      "size": 126954,
-      "sha256": "7f0ab0f18bd64e9b59152a765ee64c839b5b1cb7f1e6e7eb0edb9d46dca10250"
+      "size": 131777,
+      "sha256": "f120a538a4513237d8367614e7395fbe75d01bb72d8d688128c508eca5b9782d"
     },
     "bond-cb-fusion.css": {
       "size": 3819,
@@ -125,8 +125,8 @@
       "sha256": "0330215d8481061e82d2cfbca9d71f2773c638b59fd2d8a58d854b234a2f63cb"
     },
     "desktop-home.js": {
-      "size": 343013,
-      "sha256": "5584a8c84b6d24525e5de4abf1fe1f7156681ec223a9e8f054091540cee2617b"
+      "size": 351155,
+      "sha256": "dfca5111ee3ddbda40f1698b1250523c85253fcd25d60b63e0561aa4ab04ad0b"
     },
     "desktop-nav.js": {
       "size": 11139,
@@ -142,7 +142,7 @@
     },
     "fund.html": {
       "size": 5950,
-      "sha256": "9aa5df65d08be007451f7c91eca88f78c8682d2586087a5f422966b1e793bbba"
+      "sha256": "1f4450ae669e655eabdc45850ea36bbb4904833ebb8a20f3bb7dd2773d1b20cf"
     },
     "fund.js": {
       "size": 695881,
@@ -150,15 +150,15 @@
     },
     "index.html": {
       "size": 13917,
-      "sha256": "14b97b48ca9d4630cbc8b6418033a145f47a9bfd531db0c019d82df89a42ac41"
+      "sha256": "a28ea1456e48b8214a7219dca4ccef383ac47e16c7d2e11d57427776a380d2b2"
     },
     "industry-bars.js": {
       "size": 7619,
       "sha256": "8418878fcade6f684242fd2f9b588d9113db6d33af98a3fc827c66a4446e1ec1"
     },
     "integration-bootstrap.js": {
-      "size": 2126,
-      "sha256": "510baf723fe5553c9ae4c9bc85f503b2d9896fb80e7eddade3ed43dbcec9eac9"
+      "size": 3777,
+      "sha256": "2350dd2afe096d86f1eaef06e18926a26c2f77435ccc0c1185a708459dc738d9"
     },
     "profile-integration.js": {
       "size": 5959,
@@ -213,8 +213,8 @@
       "sha256": "b79847a78436ee674750cc3989914b2d864d62f1734efb030e342594b4a5ef0a"
     },
     "category-market.js": {
-      "size": 45369,
-      "sha256": "a2e0a5f3e85d2b4f08b14a81cce8da6976b6849aa20e14883e9cc6e8ae8e3183"
+      "size": 47037,
+      "sha256": "cc7c4edcb980ef7df7b74a1ca0a6ecca9ae47c6f8c821f012c94a8c63705cb5d"
     },
     "bond-advanced-pack.js": {
       "size": 29349,
@@ -254,7 +254,7 @@
     }
   },
   "pathReplacements": {
-    "app.js": 9,
+    "app.js": 10,
     "bond-cb-fusion.js": 1,
     "bond-complete.js": 1,
     "bond-visual-details.js": 0,
@@ -277,21 +277,21 @@
     "compare.html": 1,
     "compare.js": 1,
     "desktop-detail.js": 0,
-    "desktop-home.js": 22,
+    "desktop-home.js": 30,
     "desktop-nav.js": 3,
     "fund-lifecycle.js": 1,
     "fund.html": 4,
     "fund.js": 22,
     "index.html": 1,
     "industry-bars.js": 1,
-    "integration-bootstrap.js": 1,
+    "integration-bootstrap.js": 6,
     "profile-integration.js": 1,
     "pure-bond-reference.js": 5,
     "research-core.js": 2,
     "review-core.js": 0,
     "site-integration.js": 0,
     "warm-performance.js": 1,
-    "category-market.js": 1,
+    "category-market.js": 3,
     "bond-advanced-pack.js": 0,
     "bond-advanced-integration.js": 1,
     "fund-benchmarks.js": 1,
