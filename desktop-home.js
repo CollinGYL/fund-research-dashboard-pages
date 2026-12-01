@@ -1999,6 +1999,17 @@ function loadMarket(version) {
  }
  return marketRequest;
 }
+function keepListPosition(){
+ const list=document.getElementById('samples');
+ if(!list || !window.scrollY)return;
+ const rect=list.getBoundingClientRect();
+ if(rect.bottom<=0 || rect.top>=window.innerHeight || (rect.top>window.innerHeight/2 && !list.contains(document.activeElement)))return;
+ const previous=rect.top;
+ return ()=>{
+   const dy=list.getBoundingClientRect().top-previous;
+   if(Math.abs(dy)>1)window.scrollBy({top:dy,behavior:'instant'});
+ };
+}
 function update(host,key,cutoff,version,change,pureScope){
  const view=keys[key];if(!view)return;
  const token=JSON.stringify([view,cutoff,version,pureScope]);
@@ -2006,18 +2017,24 @@ function update(host,key,cutoff,version,change,pureScope){
  host.dataset.request=token;
  const shadow=host.shadowRoot||host.attachShadow({mode:'open'});
  const panel=document.createElement('div');shadow.replaceChildren(panel);
- if(cutoff){panel.textContent='当前按 '+cutoff+' 回看净值。分类市场概览可切回最新净值日查看。';return;}
- panel.textContent='正在加载分类市场行情…';
+ delete host.dataset.state;
+ if(cutoff){host.dataset.state='historical';panel.textContent='当前按 '+cutoff+' 回看净值。分类市场概览可切回最新净值日查看。';return;}
+
  loadMarket(version)
  .then(data=>{
    if(host.dataset.request!==token)return;
+   const restore=keepListPosition();
+   host.dataset.state='ready';
    panel.innerHTML=shell;
    const carry=host.dataset.carry||'';delete host.dataset.carry;
    render(host,panel,data,view,host.dataset.period||'3m',carry,(v,query)=>{host.dataset.carry=query;change(v);},pureScope);
+   restore?.();
  }).catch(error=>{
    if(host.dataset.request!==token)return;
+   const restore=keepListPosition();
+   host.dataset.state='error';
    panel.textContent=error.message+' ';const retry=document.createElement('button');retry.textContent='重新加载市场概览';
-   retry.onclick=()=>{delete host.dataset.request;update(host,key,cutoff,version,change,pureScope);};panel.append(retry);
+   retry.onclick=()=>{delete host.dataset.request;update(host,key,cutoff,version,change,pureScope);};panel.append(retry);restore?.();
  });
 }
 return {update};
@@ -3078,6 +3095,11 @@ function requestHomeScope(scope, headerSearch = false) {
 }
 
 function renderFunds(refreshOpenSuggestions = true) {
+  // Preserve a real link until the browser completes its pending click.
+  if (window.openingFundPress) {
+    window.openingFundPress.resume = () => renderFunds(refreshOpenSuggestions);
+    return;
+  }
   if (!catalog) return;
   const request = ++listRenderRequest;
   if (catalog.homePerformance && (listView !== 'performance' || dataFilter !== 'all' || isHistoricalDate()
@@ -3718,8 +3740,13 @@ function initializeCatalog() {
     updateListCopy();
     renderFunds();
     if (document.activeElement?.matches('#fund-search, #header-fund-search')) renderSuggestions(document.activeElement);
-    requestAnimationFrame(() => window.scrollTo({top:Math.max(0, Math.min(20000, Number(initialListQuery.get('scroll'))||0)), behavior:'instant'}));
+    if (initialListQuery.has('scroll') && !window.location.hash && !window.scrollY) requestAnimationFrame(() => window.scrollTo({top:Math.max(0, Math.min(20000, Number(initialListQuery.get('scroll'))||0)), behavior:'instant'}));
   }).catch((error) => {
+    const pending = document.querySelector('#category-market-content');
+    if (pending?.dataset && !pending.dataset.request) {
+      pending.dataset.state = 'error';
+      pending.textContent = '市场概览等待基金目录恢复。';
+    }
     resultCount.textContent = '基金列表尚未载入。重试后会保留当前筛选。';
     grid.innerHTML = `<tr><td class="empty-state fund-search-empty">${escapeHtml(error.message)} <button type="button" id="retry-fund-catalog">重试目录</button></td></tr>`;
   }).finally(() => { catalogPromise = null; });
@@ -4050,6 +4077,7 @@ function updateViewPanels(){
   const disclosure = document.querySelector('#home-market-research');
   if (disclosure) {
     disclosure.hidden = !['pure-bond','hybrid-bond','convertible-bond','active-equity'].includes(activeCategory);
+    disclosure.dataset.pendingGroup = marketKey === 'hybrid-bond' ? 'mixed' : 'funds';
     const context = document.querySelector('#category-market-content');
     if (context && !disclosure.hidden) CategoryMarket.update(context, marketKey, isHistoricalDate() ? chosenNavDate() : '', catalog?.generated_at, value => {
       filter.value = value;

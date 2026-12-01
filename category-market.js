@@ -365,6 +365,17 @@ function loadMarket(version) {
  }
  return marketRequest;
 }
+function keepListPosition(){
+ const list=document.getElementById('samples');
+ if(!list || !window.scrollY)return;
+ const rect=list.getBoundingClientRect();
+ if(rect.bottom<=0 || rect.top>=window.innerHeight || (rect.top>window.innerHeight/2 && !list.contains(document.activeElement)))return;
+ const previous=rect.top;
+ return ()=>{
+   const dy=list.getBoundingClientRect().top-previous;
+   if(Math.abs(dy)>1)window.scrollBy({top:dy,behavior:'instant'});
+ };
+}
 function update(host,key,cutoff,version,change,pureScope){
  const view=keys[key];if(!view)return;
  const token=JSON.stringify([view,cutoff,version,pureScope]);
@@ -372,18 +383,24 @@ function update(host,key,cutoff,version,change,pureScope){
  host.dataset.request=token;
  const shadow=host.shadowRoot||host.attachShadow({mode:'open'});
  const panel=document.createElement('div');shadow.replaceChildren(panel);
- if(cutoff){panel.textContent='当前按 '+cutoff+' 回看净值。分类市场概览可切回最新净值日查看。';return;}
- panel.textContent='正在加载分类市场行情…';
+ delete host.dataset.state;
+ if(cutoff){host.dataset.state='historical';panel.textContent='当前按 '+cutoff+' 回看净值。分类市场概览可切回最新净值日查看。';return;}
+
  loadMarket(version)
  .then(data=>{
    if(host.dataset.request!==token)return;
+   const restore=keepListPosition();
+   host.dataset.state='ready';
    panel.innerHTML=shell;
    const carry=host.dataset.carry||'';delete host.dataset.carry;
    render(host,panel,data,view,host.dataset.period||'3m',carry,(v,query)=>{host.dataset.carry=query;change(v);},pureScope);
+   restore?.();
  }).catch(error=>{
    if(host.dataset.request!==token)return;
+   const restore=keepListPosition();
+   host.dataset.state='error';
    panel.textContent=error.message+' ';const retry=document.createElement('button');retry.textContent='重新加载市场概览';
-   retry.onclick=()=>{delete host.dataset.request;update(host,key,cutoff,version,change,pureScope);};panel.append(retry);
+   retry.onclick=()=>{delete host.dataset.request;update(host,key,cutoff,version,change,pureScope);};panel.append(retry);restore?.();
  });
 }
 return {update};

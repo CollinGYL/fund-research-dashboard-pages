@@ -1052,6 +1052,11 @@ function requestHomeScope(scope, headerSearch = false) {
 }
 
 function renderFunds(refreshOpenSuggestions = true) {
+  // Preserve a real link until the browser completes its pending click.
+  if (window.openingFundPress) {
+    window.openingFundPress.resume = () => renderFunds(refreshOpenSuggestions);
+    return;
+  }
   if (!catalog) return;
   const request = ++listRenderRequest;
   if (catalog.homePerformance && (listView !== 'performance' || dataFilter !== 'all' || isHistoricalDate()
@@ -1692,8 +1697,13 @@ function initializeCatalog() {
     updateListCopy();
     renderFunds();
     if (document.activeElement?.matches('#fund-search, #header-fund-search')) renderSuggestions(document.activeElement);
-    requestAnimationFrame(() => window.scrollTo({top:Math.max(0, Math.min(20000, Number(initialListQuery.get('scroll'))||0)), behavior:'instant'}));
+    if (initialListQuery.has('scroll') && !window.location.hash && !window.scrollY) requestAnimationFrame(() => window.scrollTo({top:Math.max(0, Math.min(20000, Number(initialListQuery.get('scroll'))||0)), behavior:'instant'}));
   }).catch((error) => {
+    const pending = document.querySelector('#category-market-content');
+    if (pending?.dataset && !pending.dataset.request) {
+      pending.dataset.state = 'error';
+      pending.textContent = '市场概览等待基金目录恢复。';
+    }
     resultCount.textContent = '基金列表尚未载入。重试后会保留当前筛选。';
     grid.innerHTML = `<tr><td class="empty-state fund-search-empty">${escapeHtml(error.message)} <button type="button" id="retry-fund-catalog">重试目录</button></td></tr>`;
   }).finally(() => { catalogPromise = null; });
@@ -2024,6 +2034,7 @@ function updateViewPanels(){
   const disclosure = document.querySelector('#home-market-research');
   if (disclosure) {
     disclosure.hidden = !['pure-bond','hybrid-bond','convertible-bond','active-equity'].includes(activeCategory);
+    disclosure.dataset.pendingGroup = marketKey === 'hybrid-bond' ? 'mixed' : 'funds';
     const context = document.querySelector('#category-market-content');
     if (context && !disclosure.hidden) CategoryMarket.update(context, marketKey, isHistoricalDate() ? chosenNavDate() : '', catalog?.generated_at, value => {
       filter.value = value;
