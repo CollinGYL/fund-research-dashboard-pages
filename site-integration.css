@@ -432,3 +432,39 @@ body.desktop-home .fund-list-table .mobile-bond-leading {display:none;}
 body.workbench.warm-workbench .unified-performance-chart .performance-hover-drawdown {fill:#fff;stroke:#52758a;}
 .unified-performance-chart .performance-hover-target {touch-action:pan-y;}
 .unified-performance-chart .performance-hover-card {max-width:95%;min-width:min(220px,95%);overflow-wrap:anywhere;}
+
+/* Research outputs keep their units, dates and labels beside the numbers. */
+.comparison-page .comparison-summary .subpanel-heading {display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;}
+.comparison-page .comparison-export,
+.comparison-page #compare-run {min-height:40px;padding:7px 12px;border:1px solid var(--line);border-radius:4px;font:inherit;background:var(--white);color:var(--ink);cursor:pointer;}
+.comparison-page #compare-run {background:#78252e;border-color:#78252e;color:white;font-weight:650;}
+.comparison-page :is(.comparison-export,#compare-run):focus-visible {outline:2px solid #254965;outline-offset:3px;}
+.comparison-result-table {font-variant-numeric:tabular-nums;}
+.comparison-result-table tbody th {background:transparent;text-align:left;}
+.comparison-cell-label {display:none;}
+body.workbench.warm-workbench :is(.pb-scope .method-note,.pb-scope .subpanel-heading span,
+  .pb-contribution-method,.pb-contribution-total,.holding-trajectory-chart-wrap + .method-note,
+  .fund-tab-content .subpanel-heading span) {
+  color:#514940;font-size:14px;line-height:1.55;text-wrap:pretty;
+}
+.pb-scope .chart-wrap svg.pb-contribution-svg {min-width:0;width:100%;height:auto;}
+.pb-contribution-total {margin:8px 0;font-variant-numeric:tabular-nums;}
+.pb-contribution-total strong {font-size:18px;color:#21324a;}
+.pb-contribution-method {margin-bottom:10px;}
+.pb-contribution-method summary {cursor:pointer;}
+[data-pb-holdings-status]:not(:empty) {margin:12px 0;}
+[data-pb-holdings-status] button {min-height:40px;}
+@media (max-width:680px) {
+  .comparison-page [data-comparison-metrics] {overflow:visible;}
+  .comparison-page [data-comparison-metrics] .comparison-result-table {display:block;width:100%;min-width:0;max-width:100%;margin:0;}
+  body.workbench.warm-workbench.desktop-detail .comparison-page .comparison-result-table > thead {
+    display:block;position:absolute;inset:0 auto auto 0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
+  }
+  .comparison-result-table tbody {display:block;width:100%;min-width:0;}
+  .comparison-result-table tbody tr {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;border-top:1px solid var(--line);padding:10px 0;}
+  .comparison-page .comparison-result-table tbody tr > * {display:block;border:0;padding:0;text-align:left;white-space:normal;min-width:0;}
+  .comparison-result-table tbody th {grid-column:1 / -1;}
+  .comparison-result-table tbody td:nth-child(4) {grid-column:1 / -1;}
+  .comparison-cell-label {display:block;color:#514940;font-size:13px;}
+  .comparison-page .comparison-export,.comparison-page #compare-run,[data-pb-holdings-status] button {min-height:44px;}
+}

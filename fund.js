@@ -5121,7 +5121,7 @@ function genericPureBondKalmanDurationPanel(fund, detail, kalmanDuration) {
       ${metric("参与估计的交易日数", `${Number(meta.observations || 0).toLocaleString()}日`)}
       ${metric("可用于对照的披露期数", `${pairs.length}期`)}
       ${metric("估计久期与披露久期的平均绝对误差", meanAbsoluteError === null ? "—" : `${num(meanAbsoluteError, 3)}年`)}
-      ${metric("模型参数Q", isFiniteValue(meta.q) ? String(meta.q) : "—")}
+      ${metric("模型对变动的敏感度（Q）", isFiniteValue(meta.q) ? String(meta.q) : "—")}
     </section>
     ${identificationNote}${poolNote}
     ${historical}
@@ -7390,8 +7390,64 @@ function createPureBondTabLoader(fund, detail) {
     }).catch(error => { bundlePromise = null; throw error; });
     return bundlePromise;
   };
+  const assetReference = async () => {
+    const code = fund.code;
+    await loadPureBondReferenceAsset(`pb_funds/${code}.js`, () => Boolean(window.FUND_STORE?.[code]));
+    const reference = window.FUND_STORE[code];
+    reference.alloc.style = mergePureBondTypedStyle(displayAssetHistory(detail.asset_history || []), reference.alloc.style || []);
+    return reference;
+  };
+  const bondStructure = async target => {
+    const reference = await assetReference();
+    if (!target.isConnected) return;
+    const originalBonds = reference.bonds;
+    window.__PB.setCurrent(reference);
+    target.innerHTML = `<div class="pb-scope">${window.__PB.renderBondStruct(reference, {deferHoldings:true})}</div>`;
+    const status = target.querySelector('[data-pb-holdings-status]');
+    const body = target.querySelector('[data-pb-holdings-body]');
+    let history = [];
+    const renderHoldings = () => {
+      const date = body.querySelector('#bondPeriod')?.selectedOptions[0]?.dataset.reportDate;
+      reference.bonds = originalBonds;
+      applyCurrentPureBondHoldings(reference, history);
+      body.innerHTML = window.__PB.renderBondDetails(reference, date);
+    };
+    const optionalAttributes = () => {
+      if (window.FUND_BOND_CHARACTERISTICS) { status.replaceChildren(); return; }
+      status.innerHTML = '<p class="method-note">已显示报告中的持债资料。<button type="button" class="button button-secondary" data-pb-load-attributes>加载评级与剩余期限</button></p>';
+      status.querySelector('[data-pb-load-attributes]').addEventListener('click', loadAttributes);
+    };
+    const retry = (message, label, action) => {
+      status.innerHTML = `<p class="simulation-warning" role="status">${escapeHTML(message)}</p><button type="button" class="button button-secondary">${label}</button>`;
+      status.querySelector('button').addEventListener('click', action);
+    };
+    async function loadAttributes() {
+      status.innerHTML = '<p class="method-note" role="status">正在加载评级及期限，已有持债资料可继续查看…</p>';
+      try {
+        await loadDashboardAsset('bond_characteristics.js');
+        if (!body.isConnected) return;
+        renderHoldings();
+        status.replaceChildren();
+      } catch (error) {
+        if (body.isConnected) retry('评级与期限加载失败。已保留可得持债资料。'+error.message,'重试评级与期限',loadAttributes);
+      }
+    }
+    async function loadHoldings() {
+      status.innerHTML = '<p class="method-note" role="status">正在读取本基金的重仓债券，券种图可继续查看…</p>';
+      try {
+        history = await loadGenericBondHistory(fund.code);
+        if (!body.isConnected) return;
+        renderHoldings();
+        optionalAttributes();
+      } catch (error) {
+        if (body.isConnected) retry('最新重仓债券明细未取得。当前显示已可得的资料。'+error.message,'重试重仓债券',loadHoldings);
+      }
+    }
+    renderHoldings();
+    void loadHoldings();
+  };
   const allocation = async target => {
-    // Each part owns its loading/error state: shared research cannot hide duration.
+    // The quarterly snapshot and duration estimate can fail or retry independently.
     target.innerHTML = '<div data-bond-allocation-body></div><div data-bond-duration-body></div>';
     const assets = target.querySelector('[data-bond-allocation-body]');
     const estimate = target.querySelector('[data-bond-duration-body]');
@@ -7409,7 +7465,7 @@ function createPureBondTabLoader(fund, detail) {
     const loadAssets = async () => {
       assets.innerHTML = '<p class="method-note" role="status">正在加载其他资产配置资料…</p>';
       try {
-        const reference = await bundle();
+        const reference = await assetReference();
         if (assets.isConnected) assets.innerHTML = `<div class="pb-scope">${window.__PB.renderAlloc(reference, {includeDuration:false})}</div>`;
       } catch (error) {
         if (!assets.isConnected) return;
@@ -7429,10 +7485,10 @@ function createPureBondTabLoader(fund, detail) {
     target.innerHTML = '<p class="method-note" role="status">正在加载本页分析，概览和其他页签可继续查看…</p>';
     try {
       if (id === "alloc") await allocation(target);
+      else if (id === "bond") await bondStructure(target);
       else if (id === "documents") target.innerHTML = genericDocumentsPanel(fund, await loadGenericDocuments(fund.code));
       else {
         const reference = await bundle();
-        if (id === 'bond') { const [history]=await Promise.all([loadGenericBondHistory(fund.code),loadCategoryAssets(fund.category)]); applyCurrentPureBondHoldings(reference,history); }
         if (id === 'perf') await Promise.all([
           WarmPerformance.load(fund.code).catch(error => { fund.warm_context_error=error.message; }),
           loadPureBondComparisonBenchmarks(),
@@ -7440,7 +7496,7 @@ function createPureBondTabLoader(fund, detail) {
           alignPureBondAnnualRanks(reference, detail, window.FUND_LIFECYCLE_RANKS, fund.code);
         });
         if (!target.isConnected) return;
-        const render = {perf:window.__PB.renderPerf, alloc:window.__PB.renderAlloc, bond:window.__PB.renderBondStruct, corr:window.__PB.renderCorr, campisi:window.__PB.renderCampisi}[id];
+        const render = {perf:window.__PB.renderPerf, corr:window.__PB.renderCorr, campisi:window.__PB.renderCampisi}[id];
         if (!render) return;
         target.innerHTML = `<div class="pb-scope">${render(reference)}</div>`;
         if (id === "alloc") window.__PB.ensureDurKF(reference.code, () => {

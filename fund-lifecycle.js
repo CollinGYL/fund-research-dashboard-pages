@@ -60,6 +60,17 @@
     if (source.has('list')) params.set('list', source.get('list'));
     return `compare.html?${params}`;
   }
+  function comparisonGroup(fund) {
+    if (!fund) return null;
+    const subtypeGroup = {
+      '中长期纯债': 'pure_bond_long', '短期纯债': 'pure_bond_short',
+      '一级债基': 'primary_bond', '二级债基': 'secondary_bond',
+    };
+    const bondGroups = Object.values(subtypeGroup);
+    if (bondGroups.includes(fund.internal_category)) return fund.internal_category;
+    if (Object.hasOwn(subtypeGroup,fund.subtype)) return subtypeGroup[fund.subtype];
+    return ['active-equity', 'convertible-bond'].includes(fund.category) ? fund.category : null;
+  }
   function comparisonCodes(codes, historical = false) {
     for (const code of codes) {
       if (!historical && !currentCompareEligible(code)) {
@@ -130,6 +141,6 @@
     return {return_top_pct: r ? r.rank / r.n : null, return_top_pct_n: r?.n || null,
       drawdown_top_pct: r && dd ? dd[0] / dd[1] : null};
   }
-  root.FundLifecycle = {data, status, canonicalCode, currentEligible, currentCompareEligible, exitEvent, label, badge, notice, comparisonCodes, historicalNav, validDate, windowValidity, loadRanks, ranks, rankSummary};
+  root.FundLifecycle = {data, status, canonicalCode, currentEligible, currentCompareEligible, exitEvent, label, badge, notice, comparisonGroup, comparisonCodes, historicalNav, validDate, windowValidity, loadRanks, ranks, rankSummary};
   if (typeof module !== 'undefined') module.exports = root.FundLifecycle;
 })(typeof window === 'undefined' ? globalThis : window);

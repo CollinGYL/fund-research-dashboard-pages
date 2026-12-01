@@ -53,7 +53,8 @@ const FUND_SIZE_FILTERS = [
 ];
 
 let PAGE_SIZE = window.matchMedia('(max-width: 720px)').matches ? 10 : 25;
-let listView = 'complete';
+const DEFAULT_LIST_VIEW = 'performance';
+let listView = DEFAULT_LIST_VIEW;
 let hiddenDecisionColumns = new Set();
 let ageFilter = 'all';
 let dataFilter = 'all';
@@ -143,7 +144,7 @@ function resetFilters() {
   ['search','size','return','drawdown','date','pool','age','data','subtype','profile','sort'].forEach(resetFilter);
 }
 function resetDisplaySettings() {
-  listView = 'complete'; listPeriodMode = 'short'; hiddenDecisionColumns.clear();
+  listView = DEFAULT_LIST_VIEW; listPeriodMode = 'short'; hiddenDecisionColumns.clear();
   IndustryBars.setLevel('level1');
   PAGE_SIZE = window.matchMedia('(max-width: 720px)').matches ? 10 : 25;
   clearSort(); currentPage = 1;
@@ -917,17 +918,31 @@ function renderFunds(refreshOpenSuggestions = true) {
     return;
   }
   if (needsResearchSummary() && (!validHomepageFundMap(window.FUND_RESEARCH_SUMMARY) || window.FUND_RESEARCH_SUMMARY?.catalog_generated_at !== catalog?.generated_at)) {
-    saveListQuery();
-    renderListHead();
-    renderDecisionControls();
-    resultCount.textContent = researchSummaryError ? '研究摘要暂不可用，基础列表仍可使用' : '正在加载研究摘要…';
-    grid.innerHTML = `<tr><td colspan="${listHead.querySelectorAll('th').length}" class="empty-state fund-search-empty">${researchSummaryError ? `${escapeHtml(researchSummaryError.message)} <button type="button" id="retry-research-summary">重试</button>` : '正在载入当前视图所需的数据…'}</td></tr>`;
-    pagination.innerHTML = '';
-    document.querySelector('#fund-pagination-top').innerHTML = '';
+    const canShowCatalog = listView === 'performance' && dataFilter === 'all'
+      && (sortState.metric !== 'decision' || ['size', 'risk1y'].includes(sortState.key));
     if (!researchSummaryError) ensureResearchSummary().then(() => { if (request === listRenderRequest) renderFunds(); }).catch(error => {
       if (request === listRenderRequest) { researchSummaryError = error; renderFunds(); }
     });
-    return;
+    if (canShowCatalog) {
+      const status = document.querySelector('#summary-load-state');
+      if (status) {
+        status.hidden = false;
+        status.firstElementChild.textContent = researchSummaryError ? '补充指标暂未取得，收益和最大回撤仍可使用。' : '正在补充同类排名与当前回撤…';
+        status.lastElementChild.hidden = !researchSummaryError;
+      }
+    } else {
+      saveListQuery();
+      renderListHead();
+      renderDecisionControls();
+      resultCount.textContent = researchSummaryError ? '研究摘要暂不可用' : '正在加载研究摘要…';
+      grid.innerHTML = `<tr><td colspan="${listHead.querySelectorAll('th').length}" class="empty-state fund-search-empty">${researchSummaryError ? `${escapeHtml(researchSummaryError.message)} <button type="button" id="retry-research-summary">重试</button>` : '正在载入当前视图所需的数据…'}</td></tr>`;
+      pagination.innerHTML = '';
+      document.querySelector('#fund-pagination-top').innerHTML = '';
+      return;
+    }
+  } else {
+    const status = document.querySelector('#summary-load-state');
+    if (status) status.hidden = true;
   }
   if (activeCategory === 'active-equity' && activeEquityProfileFilter !== 'all' && !validHomepageFundMap(window.FUND_ACTIVE_EQUITY_PROFILES)) {
     if (!activeEquityProfilesError) requestActiveEquityProfiles();
@@ -1424,7 +1439,8 @@ function initializeCatalog() {
     const visibleScopeNote=document.querySelector('#visible-scope-note');
     if (visibleScopeNote) visibleScopeNote.textContent=`四类目录收录 ${funds.length.toLocaleString("zh-CN")} 个基金主体，覆盖主动权益、纯债、混合债基和转债；列表按基金范围与实际净值日期筛选。下表列出代表基金的数据日期，具体日期以各基金页面为准。`;
     renderCoverageDates(funds);
-    document.querySelector("#update-date").textContent = catalogData.generated_at?.slice(0, 10) || catalogData.as_of;
+    document.querySelector("#update-date").textContent = catalogData.source?.nav_latest || catalogData.as_of || '待更新';
+    document.querySelector("#catalog-published-date").textContent = catalogData.generated_at?.slice(0, 10) || '—';
     const completion = document.querySelector("#completed-category-label");
     if (completion) completion.textContent = "四类目录";
     const completionNote = document.querySelector("#completed-category-note");
@@ -1539,7 +1555,7 @@ function renderDecisionControls(visible) {
     <details class="compact-more-filters"${moreFiltersOpen?' open':''}><summary>更多筛选${moreFilterCount ? `（${moreFilterCount}）` : ''}</summary><div class="compact-filter-panel">
     <label>基金范围<select id="decision-pool"><option value="current"${lifecyclePoolScope === "current" ? " selected" : ""}>当前基金</option><option value="history"${lifecyclePoolScope === "history" ? " selected" : ""}>含已退出 · 历史资料</option></select></label>
     <label>成立年限<select id="decision-age"><option value="all">不限</option>${[1,3,5].map(n => `<option value="${n}"${ageFilter === String(n) ? ' selected' : ''}>满${n}年</option>`).join('')}</select></label>
-    <label>数据范围<select id="decision-data"><option value="all">不限</option><option value="summary"${dataFilter === 'summary' ? ' selected' : ''}>有可用摘要</option><option value="holdings"${dataFilter === 'holdings' ? ' selected' : ''}>完整持仓与配置同期</option></select></label>
+    <label>数据范围<select id="decision-data"><option value="all">不限</option><option value="summary"${dataFilter === 'summary' ? ' selected' : ''}>有可用摘要</option><option value="holdings"${dataFilter === 'holdings' ? ' selected' : ''}>完整股票持仓与资产配置同报告期</option></select></label>
     ${activeCategory === 'active-equity' ? `<div class="compact-profile-filters">${convert(classificationHeader('sector'))}${listView === 'portfolio' || !validHomepageFundMap(window.FUND_STOCK_CLASSIFICATION) ? '' : convert(classificationHeader('industry'))}</div>` : ''}
     </div></details>`;
   document.querySelector('#page-size').value = String(PAGE_SIZE);
@@ -1566,7 +1582,7 @@ function renderDecisionControls(visible) {
     ['drawdown',maximumDrawdownFilter !== '' ? `${[...PERIOD_SETS.short,...PERIOD_SETS.long,['ytd','今年以来']].find(([k])=>k===jointFilterPeriod)?.[1]}回撤幅度≤${maximumDrawdownFilter}%` : ''],
     ['date',navDateScope !== 'latest' ? `截至 ${navDateScope}` : ''],
     ['age',ageFilter !== 'all' ? `满${ageFilter}年` : ''],
-    ['data',dataFilter === 'summary' ? '有可用摘要' : dataFilter === 'holdings' ? '完整持仓与配置同期' : ''],
+    ['data',dataFilter === 'summary' ? '有可用摘要' : dataFilter === 'holdings' ? '完整股票持仓与资产配置同报告期' : ''],
     ['industry',classificationRankState.name ? `${classificationRankState.name} ${classificationRankState.direction === 'desc' ? '↓' : '↑'}` : ''],
     ['profile',activeEquityProfileFilter !== 'all' ? activeEquityProfileFilter.split(':')[1] : ''],
     ['subtype',filter.value !== 'all' ? filter.selectedOptions[0]?.textContent : ''],
@@ -1642,7 +1658,7 @@ document.addEventListener('click', event => {
   if (event.target.closest('[data-clear-profile-filter]')) { activeEquityProfileFilter = 'all'; renderFunds(); return; }
   if (event.target.id === 'retry-classification-summary') { requestClassificationSummary(); renderFunds(); return; }
   if (event.target.id === 'retry-fund-catalog') { initializeCatalog(); return; }
-  if (event.target.id === 'retry-research-summary') { researchSummaryError = null; renderFunds(); return; }
+  if (event.target.id === 'retry-research-summary' || event.target.closest('[data-summary-retry]')) { researchSummaryError = null; renderFunds(); return; }
   if (event.target.id === 'mobile-filter-toggle') { const open=document.body.classList.toggle('mobile-filters-open');event.target.setAttribute('aria-expanded',String(open)); }
   const view = event.target.closest('[data-view]');
   if (view || event.target.id === 'show-complete') { listView = view?.dataset.view || 'complete'; hiddenDecisionColumns.clear(); clearSort(); currentPage=1; renderFunds(); }
@@ -1741,7 +1757,7 @@ function updateViewPanels(){
     if (context && !disclosure.hidden) CategoryMarket.update(context, marketKey, isHistoricalDate() ? chosenNavDate() : '', catalog?.generated_at, value => {
       filter.value = value;
       filter.dispatchEvent(new Event('change', {bubbles:true}));
-    });
+    }, activeCategory === 'pure-bond' ? {pure_bond_long:'中长期纯债',pure_bond_short:'短期纯债'}[filter.value] : null);
     const more = document.querySelector('#market-specialist');
     if (more) {
       more.hidden = disclosure.hidden || marketKey === 'hybrid-bond' || isHistoricalDate();
@@ -1766,9 +1782,15 @@ function bindFundComparisonSelection() {
     grid.querySelectorAll('.fund-compare-select').forEach(label=>label.remove());
     saveListQuery();return;
   }
+  let group = null;
   for (const code of selectedComparisonCodes) {
     const fund=funds.find(item=>item.code===code);
-    if(fund?.category!==activeCategory || !FundLifecycle.currentCompareEligible(code)) selectedComparisonCodes.delete(code);
+    const candidate=FundLifecycle.comparisonGroup(fund);
+    if(fund?.category!==activeCategory || !candidate || (group && candidate!==group) || !FundLifecycle.currentCompareEligible(code)) {
+      selectedComparisonCodes.delete(code);
+    } else {
+      group=candidate;
+    }
   }
   if(!toolbar.querySelector('[data-list-compare]')){
     toolbar.insertAdjacentHTML('beforeend','<span class="list-compare-actions" data-list-compare hidden><button type="button" data-list-compare-run disabled>比较已选</button><button type="button" data-list-compare-clear>清空选择</button><span data-list-compare-status role="status"></span></span>');
@@ -1778,7 +1800,7 @@ function bindFundComparisonSelection() {
   saveListQuery();
   const box=toolbar.querySelector('[data-list-compare]');box.hidden=!selectedComparisonCodes.size;
   const run=box.querySelector('[data-list-compare-run]');run.disabled=selectedComparisonCodes.size<2;run.textContent=`比较已选（${selectedComparisonCodes.size}）`;
-  box.querySelector('[data-list-compare-status]').textContent=[...selectedComparisonCodes].map(code=>funds.find(f=>f.code===code)?.name||code).join('、')+(selectedComparisonCodes.size===1?' · 再选1只':'');
+  box.querySelector('[data-list-compare-status]').textContent=[...selectedComparisonCodes].map(code=>funds.find(f=>f.code===code)?.name||code).join('、')+(selectedComparisonCodes.size===1?' · 再选一只同类基金':'');
   grid.querySelectorAll('tr[data-fund-code]').forEach(row=>{
     let input=row.querySelector('[data-compare-select]');
     if(!input){
@@ -1790,6 +1812,9 @@ function bindFundComparisonSelection() {
     const fundLink = row.querySelector('a[href^="fund.html?"]');
     const fund = funds.find(item => item.code === row.dataset.fundCode);
     if (fundLink && fund) fundLink.href = fundHref(fund);
-    input.checked=selectedComparisonCodes.has(row.dataset.fundCode);input.disabled=!FundLifecycle.currentCompareEligible(row.dataset.fundCode)||!input.checked&&selectedComparisonCodes.size>=4;
+    const candidate=FundLifecycle.comparisonGroup(fund);
+    input.checked=selectedComparisonCodes.has(row.dataset.fundCode);
+    input.disabled=!candidate||!FundLifecycle.currentCompareEligible(row.dataset.fundCode)||!input.checked&&(selectedComparisonCodes.size>=4||Boolean(group&&group!==candidate));
+    input.closest('label').title=group&&candidate!==group?'可比较同一分类的基金':'加入基金比较';
   });
 }

@@ -90,10 +90,9 @@
   let right=q.get('compareEnd')?days.findLastIndex(d=>d<=q.get('compareEnd')):last;
   if(left<0||right<=left){left=0;right=last;}
   const fundTypes=new Map(current.map(d=>[d.fund?.code || d.code,d.fund?.subtype || d.fund?.category_label || '分类待核']));
-  const mixedTypes=new Set(fundTypes.values()).size>1;
   const notices=current.filter(d=>FundLifecycle.exitEvent(d.fund||d.code)).map(d=>FundLifecycle.notice(d.fund||d.code)).join('');
-  output.innerHTML=notices+`<article class="subpanel comparison-summary"><h3>区间结果</h3>
-    <p data-common-dates></p>${mixedTypes?'<p class="method-note">所选基金分类不同。比较收益和回撤时，请同时核对各自的投资范围。</p>':''}<div class="table-scroll" data-comparison-metrics></div>
+  output.innerHTML=notices+`<article class="subpanel comparison-summary"><div class="subpanel-heading"><h3>区间结果</h3><button type="button" class="comparison-export" data-comparison-export>导出区间结果</button></div>
+    <p data-common-dates></p><div data-comparison-metrics></div>
     <p class="method-note">两端采用共同净值日。每只基金的收益和最大回撤使用这段时间内自身全部有效复权净值。峰谷为最大回撤对应的高点和低点。</p></article>
     <article class="subpanel unified-performance-chart"><div class="subpanel-heading"><h3>同区间净值表现</h3></div>
     <div class="performance-date-range">
@@ -122,12 +121,30 @@
     const p=new URLSearchParams({code});for(const key of ['navDate','list'])if(q.get(key))p.set(key,q.get(key));
     if(cutoff())p.set('navDate',cutoff());return 'fund.html?'+p;
   }
+
+  $('[data-comparison-export]').addEventListener('click',()=>{
+    const displayed=result.series.map(r=>({...r,...ReviewCore.navWindow(r.nav,days[left],days[right])}));
+    const records=[['基金','代码','同类比较组','区间起点','区间终点','区间收益率（小数）','最大回撤（小数）','回撤峰值日','回撤谷值日','各基金可用净值天数','共同净值天数'],
+      ...displayed.map(r=>[r.name,r.code,fundTypes.get(r.code),days[left],days[right],r.stats.return,r.stats.drawdown,r.peakDate,r.troughDate,r.rows.length,right-left+1])];
+    const csv=records.map(row=>row.map(value=>{
+      const text=String(value??'');
+      const cell=typeof value==='string'&&/^[\s]*[=+@-]/.test(text)?"'"+text:text;
+      return '"'+cell.replaceAll('"','""')+'"';
+    }).join(',')).join('\r\n');
+    const url=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));
+    const anchor=document.createElement('a');anchor.href=url;anchor.download='基金比较-'+days[left]+'-'+days[right]+'.csv';
+    anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  });
   function render(){
     if(!range.isConnected)return;
     const first=days[left],end=days[right];
     const series=result.series.map(r=>({...r,...ReviewCore.navWindow(r.nav,first,end)}));
-    $('[data-common-dates]').textContent=`${first}—${end} · ${right-left+1} 个共同净值日${cutoff()?' · 净值截止 '+cutoff():''}`;
-    $('[data-comparison-metrics]').innerHTML=`<table class="data-table"><thead><tr><th>基金</th><th>区间收益</th><th>最大回撤</th><th>回撤峰谷日期</th><th>有效净值日</th></tr></thead><tbody>${series.map(r=>`<tr><td><a href="${esc(detailLink(r.code))}">${esc(r.name)} <small>${esc(r.code)} · ${esc(fundTypes.get(r.code))}</small></a></td><td>${signedPercent(r.stats.return)}</td><td>${signedPercent(r.stats.drawdown,true)}</td><td>${r.peakDate?r.peakDate+' → '+r.troughDate:'区间内无回撤'}</td><td>${r.rows.length}</td></tr>`).join('')}</tbody></table>`;
+    $('[data-common-dates]').textContent=`${first}—${end} · ${right-left+1} 天均有净值${cutoff()?' · 净值截止 '+cutoff():''}`;
+    const labels=['区间收益','最大回撤','回撤峰谷日期','可用净值天数'];
+    const cell=(value,index)=>`<td><span aria-hidden="true" class="comparison-cell-label">${labels[index]}</span>${value}</td>`;
+    $('[data-comparison-metrics]').innerHTML=`<table class="data-table comparison-result-table"><thead><tr><th scope="col">基金</th>${labels.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${series.map(r=>`<tr><th scope="row"><a href="${esc(detailLink(r.code))}">${esc(r.name)} <small>${esc(r.code)} · ${esc(fundTypes.get(r.code))}</small></a></th>${[
+      signedPercent(r.stats.return),signedPercent(r.stats.drawdown,true),r.peakDate?r.peakDate+' → '+r.troughDate:'区间内无回撤',r.rows.length
+    ].map(cell).join('')}</tr>`).join('')}</tbody></table>`;
     FundMarket.chart($('[data-compare-chart]'),series.map((r,i)=>({label:r.name||r.code,unit:'%',color:colors[i],dashed:i%2===1,points:r.rows.map(([day,v])=>[day,(v/r.rows[0][1]-1)*100])})),{comparison:true});
     const matrix=series.map(()=>[]);
     for(let i=0;i<series.length;i++)for(let j=i;j<series.length;j++){
@@ -181,7 +198,14 @@
   $('#compare-run').disabled=false;
   const failures=settled.filter(s=>s.status==='rejected');
   if(failures.length){status.textContent=failures.map(s=>s.reason.message).join('；')+'。点击“开始比较”重试。'+(current.length?'已保留上次结果。':'');return;}
-  const next=settled.map(s=>historical?FundLifecycle.historicalNav(s.value):s.value);
+  const loaded=settled.map(s=>s.value);
+  const groups=loaded.map(d=>FundLifecycle.comparisonGroup(d.fund));
+  if(!groups[0]||!groups.every(group=>group===groups[0])){
+    const choices=loaded.map(d=>`${d.fund?.name||d.code}（${d.fund?.subtype||d.fund?.category_label||'分类待核'}）`).join('、');
+    status.textContent='请选择同一分类的基金。当前选择：'+choices+'。'+(current.length?'已保留上次有效结果。':'');
+    return;
+  }
+  const next=historical?loaded.map(FundLifecycle.historicalNav):loaded;
   let result;
   try{result=comparison(next);}catch(error){status.textContent=error.message+(current.length?'。已保留上次结果。':'');return;}
   if(result.dates.length<2){status.textContent='所选基金在该区间没有足够的共同净值日期。'+(current.length?'已保留上次结果。':'');return;}
@@ -195,5 +219,5 @@
  codes.addEventListener('keydown',e=>{if(e.key==='Enter')submit();});
  const q=parameters();$('#compare-mode').value=q.get('mode')==='history'?'history':'current';$('#compare-mode').addEventListener('change',submit);
  const period=q.get('comparePeriod');if(['3','6','12','36','all'].includes(period))$('#compare-period').value=period;
- codes.value=q.get('codes')||'';if(codes.value)submit();else status.textContent='在基金列表勾选2—4只基金，或在这里输入代码。';
+ codes.value=q.get('codes')||'';if(codes.value)submit();else status.textContent='在分类列表勾选2—4只同类基金，或在这里输入代码。';
 })();

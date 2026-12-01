@@ -1087,27 +1087,33 @@ function switchPureBondBasis(basis){
   if(CURRENT&&host&&['fixed_income','bonds','nav'].includes(basis))host.innerHTML=pureBondStructurePanel(CURRENT,basis);
 }
 function defaultPureBondBasis(){return 'nav';}
-function renderBondStruct(d){
+function renderBondStruct(d,{deferHoldings=false}={}){
   const initialBasis=defaultPureBondBasis();
-  const structureControls=`<label>显示口径 <select class="period" aria-label="券种分布口径" data-pb-onchange="switchPureBondBasis(this.value)"><option value="fixed_income"${initialBasis==='fixed_income'?' selected':''}>固定收益内部（含ABS）</option><option value="bonds"${initialBasis==='bonds'?' selected':''}>债券内部（不含ABS）</option><option value="nav"${initialBasis==='nav'?' selected':''}>占基金净值</option></select></label>`;
+  const structureControls=`<label>显示口径 <select class="period" aria-label="券种分布口径" data-pb-onchange="switchPureBondBasis(this.value)"><option value="fixed_income"${initialBasis==='fixed_income'?' selected':''}>占固定收益市值（含资产支持证券）</option><option value="bonds"${initialBasis==='bonds'?' selected':''}>占债券市值（剔除资产支持证券）</option><option value="nav"${initialBasis==='nav'?' selected':''}>占基金净值</option></select></label>`;
   const structureBody=`<div id="pureBondStructureChart">${pureBondStructurePanel(d,initialBasis)}</div>`;
-  const bonds=d.bonds||[];const last=bonds.length?bonds[bonds.length-1]:null;
-  let holdHtml=`<div class="method-note">无持仓数据</div>`;
+  const main=sub("券种分布","按报告期和所选分母展示",structureControls+structureBody);
+  if(deferHoldings) return main+'<div data-pb-holdings-status></div><div data-pb-holdings-body></div>';
+  return main+renderPureBondHoldingSections(d);
+}
+function renderPureBondHoldingSections(d, reportDate){
+  const bonds=d.bonds||[];
+  const index=bonds.findIndex(period=>period.dt===reportDate);
+  const selected=index<0?bonds.length-1:index;
+  const last=bonds[selected];
+  let holdHtml='<p class="method-note">当前没有取得重仓债券明细。</p>';
   if(last){
-    const opts=bonds.map((b,i)=>`<option value="${i}"${i===bonds.length-1?" selected":""}>${b.dt}（${b.n}只，全部披露合计${NN(b.wt_sum,1)}%）</option>`).join("");
-    holdHtml=`<select class="period" id="bondPeriod" data-pb-onchange="switchBondPeriod(this.value)">${opts}</select><div id="bondTbl" style="margin-top:12px">${bondTable(last)}</div>`;
+    const opts=bonds.map((b,i)=>`<option data-report-date="${esc(b.dt)}" value="${i}"${i===selected?" selected":""}>${b.dt}（${b.n}只，全部披露合计${NN(b.wt_sum,1)}%）</option>`).join("");
+    holdHtml=`<label>报告期 <select class="period" id="bondPeriod" data-pb-onchange="switchBondPeriod(this.value)">${opts}</select></label><div id="bondTbl" style="margin-top:12px">${bondTable(last)}</div>`;
   }
-  let concHtml=`<div class="method-note">无数据</div>`;
+  let concHtml='<p class="method-note">当前没有取得季度数据。</p>';
   if(bonds.length){
-    concHtml=lineChart([{name:"可得非ABS债券前五/净资产",color:"var(--teal)",points:bonds.map(b=>[b.dt,disclosedBondTotals(b).top5===null?null:disclosedBondTotals(b).top5/100]),fill:"var(--teal)",sw:2.6}],{h:190,pctY:true,dp:1})+
-      `<div class="method-note">从可得披露中按权重取非ABS债券前五，按基金净资产计算；ABS和全部披露合计单列。未匹配券种不猜分类；不是完整组合集中度。</div>`;
+    concHtml=lineChart([{name:"可得非ABS债券前五/净资产",color:"var(--teal)",points:bonds.map(b=>{
+      const total=disclosedBondTotals(b).top5;
+      return [b.dt,total===null?null:total/100];
+    }),fill:"var(--teal)",sw:2.6}],{h:190,pctY:true,dp:1})+
+      '<p class="method-note">按基金净资产计算。资产支持证券（ABS）单列；缺少或无法确认券种时保留缺项。</p>';
   }
-  return `<p class="tab-lead">券种分布 · 披露债券与ABS · 集中度</p>`+
-    `<div class="two-column">
-      ${sub("券种分布","按真实报告期与所选分母展示",structureControls+structureBody)}
-      ${sub("前五持仓债券占比","占基金净资产 · 可得非ABS债券（季度）",concHtml)}
-    </div>
-    ${sub("重仓债券","按报告期切换 · 全部可得披露",holdHtml)}`;
+  return sub("重仓债券","按报告期查看",holdHtml)+sub("前五只债券占比","可得披露口径 · 占基金净资产",concHtml);
 }
 function disclosedBondTotals(period) {
   const rows=period.bonds||[], valid=v=>typeof v==='number'&&Number.isFinite(v);
@@ -1244,7 +1250,7 @@ function indexCorrTable(win){
    ★2026-07-30用户要求删掉"残差"柱(理论上恒等于0,OLS回归带常数项时残差和必为0,
    参见对话里已验证过的解释)——"合计"柱直接取自contrib.total,不依赖是否画出残差柱,删掉不影响合计数值的正确性。 */
 function waterfallChart(contrib,opt={}){
-  const w=opt.w||700,h=opt.h||220,pl=44,pr=14,pt=16,pb=30,pw=w-pl-pr,ph=h-pt-pb;
+  const w=Math.min(opt.w||700,Math.max(250,(window.innerWidth||774)-74)),h=opt.h||220,pl=44,pr=14,pt=16,pb=30,pw=w-pl-pr,ph=h-pt-pb;
   const comps=[["利率",contrib.level,"var(--f-level)"],["斜率",contrib.slope,"var(--f-slope)"],
     ["凸度",contrib.curve,"var(--f-curve)"],["信用",contrib.credit,"var(--f-credit)"],
     ["违约",contrib.default,"var(--f-default)"],["Alpha",contrib.alpha,"var(--muted)"]];
@@ -1255,13 +1261,13 @@ function waterfallChart(contrib,opt={}){
   let ymin=Math.min(...all),ymax=Math.max(...all);const pad=(ymax-ymin)*0.15||0.01;ymax+=pad;ymin-=pad;
   const Y=v=>pt+ph-(v-ymin)/(ymax-ymin)*ph,bw=Math.max(pw/steps.length*0.62,4);
   const X=i=>pl+(i+0.5)/steps.length*pw;
-  let svg=`<svg viewBox="0 0 ${w} ${h}">`;
+  let svg=`<svg class="pb-contribution-svg" role="img" aria-label="因子收益贡献，含合计" viewBox="0 0 ${w} ${h}">`;
   for(let i=0;i<=4;i++){const v=ymin+(ymax-ymin)*i/4,y=Y(v);svg+=`<line x1="${pl}" y1="${y.toFixed(1)}" x2="${w-pr}" y2="${y.toFixed(1)}" stroke="#e1e8ec"/><text x="${pl-5}" y="${(y+3).toFixed(1)}" text-anchor="end" font-size="11" fill="#7b8a98">${P(v,1)}</text>`;}
   const yz=Y(0);svg+=`<line x1="${pl}" y1="${yz}" x2="${w-pr}" y2="${yz}" stroke="#aeb9c2"/>`;
   steps.forEach((st,i)=>{const yt=Y(Math.max(st.f,st.t)),yb=Y(Math.min(st.f,st.t));
     svg+=`<rect x="${(X(i)-bw/2).toFixed(1)}" y="${yt.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1,yb-yt).toFixed(1)}" fill="${st.col}" opacity="${st.tot?1:0.9}" rx="2"/>`;
-    svg+=`<text x="${X(i).toFixed(1)}" y="${(st.v>=0?yt-4:yb+13).toFixed(1)}" text-anchor="middle" font-size="10.5" fill="var(--ink)">${(st.v*100).toFixed(2)}</text>`;
-    svg+=`<text x="${X(i).toFixed(1)}" y="${h-8}" text-anchor="middle" font-size="10.5" fill="#7b8a98">${st.n}</text>`;
+    svg+=`<text x="${X(i).toFixed(1)}" y="${(st.v>=0?yt-4:yb+13).toFixed(1)}" text-anchor="middle" font-size="11" fill="var(--ink)">${(st.v*100).toFixed(2)}</text>`;
+    svg+=`<text x="${X(i).toFixed(1)}" y="${h-8}" text-anchor="middle" font-size="11" fill="#7b8a98">${st.n}</text>`;
   });
   svg+=`</svg>`;return `<div class="chart-wrap">${svg}</div>`;
 }
@@ -1472,10 +1478,10 @@ function renderCampisi(d){
   // 不除以年数),此处"合计"应等于窗口内真实累计收益,可与"业绩表现"tab的cum直接对照
   // (两者天数略有出入——回归窗口需与因子数据交集,起始日略晚于自然年1月1日,故不完全相等)。
   const samePerfWindow=Boolean(campisiDate(fr.start)&&campisiDate(fr.end)&&stageMatch?.d0===fr.start&&stageMatch?.d1===fr.end);
-  const capNote=arithAnn==null?"":`<p class="method-note">贡献合计 ${P(arithAnn,2)} · ${isAnnualized?"算术年化":"日收益之和"} · ${esc(fr.start||"—")}—${esc(fr.end||"—")}${stageMatch?`<br>业绩窗口 ${esc(stageMatch.d0||"—")}—${esc(stageMatch.d1||"—")} · ${isAnnualized?"复利年化":"累计收益"} ${P(isAnnualized?realAnn:realCum,2)}`:""}</p>`;
+  const capNote=arithAnn==null?"":`<p class="pb-contribution-total"><strong>贡献合计 ${P(arithAnn,2)}</strong> · ${isAnnualized?"算术年化":"日收益之和"} · ${esc(fr.start||"—")}—${esc(fr.end||"—")}${stageMatch?`<br>业绩窗口 ${esc(stageMatch.d0||"—")}—${esc(stageMatch.d1||"—")} · ${isAnnualized?"复利年化":"累计收益"} ${P(isAnnualized?realAnn:realCum,2)}`:""}</p>`;
   const winSelectorBlock=`<div class="fac-win-bar"><span>选择窗口</span><select class="period" data-pb-onchange="switchFacWin(this.value)">${winOpts}</select></div>`;
-  const contribBlock=sub("收益贡献分解",`${isAnnualized?"年化":"未年化·日收益之和"} · β×Σ因子 · ${fr.start}→${fr.end}（${fr.years||""}年,n=${fr.n},R²=${NN(fr.r2,3)}）`,
-    `<div>${waterfallChart(fr.contrib,{w:700,h:220})}</div>`+capNote);
+  const contribBlock=sub("收益贡献分解",`${isAnnualized?"年化":"未年化·日收益之和"} · ${fr.start} 至 ${fr.end} · ${fr.n} 个有效观测`,
+    capNote+`<details class="pb-contribution-method"><summary>计算口径与拟合度</summary><p>贡献按因子敏感度乘因子收益合计计算。拟合度 R² ${NN(fr.r2,3)}。</p></details><div>${waterfallChart(fr.contrib,{w:700,h:220})}</div>`);
 
   // 自动生成的画像总结句
   const sentence=(c.profile_sentences&&c.profile_sentences[curFacWin])||null;
@@ -1526,7 +1532,7 @@ function renderCampisi(d){
     peerChartIds=[id1,id2];
     setTimeout(()=>{wirePeerCursor([id1,id2],ts);linkChartsMulti([id1,id2]);},0);
     pctlBlock=sub("因子敏感度在同类中的位置",
-      `日频 · 60交易日滚动窗 · vs ${ts.sector==="2001010302000000"?"短期纯债":"中长期纯债"}同类（${esc(ts.dt[0])} ~ ${esc(ts.dt[T-1])}，共 ${T} 个交易日锚点）`,
+      `每次用最近 60 个交易日 · 对比 ${ts.sector==="2001010302000000"?"短期纯债":"中长期纯债"}同类（${esc(ts.dt[0])} ~ ${esc(ts.dt[T-1])}，共 ${T} 个交易日锚点）`,
       `<div class="subpanel-note">五因子同类分位
         <span class="fac-chips" id="peerPctlChips">${peerPctlChips()}</span></div>`+
       `<div id="peerPctlWrap">${c1}</div>`+
@@ -1910,6 +1916,6 @@ document.addEventListener("click",event=>{
 });
 
 
-window.__PB={refreshIdxCompare:refreshIdxCompare,renderHead:renderHead,setCompareWindow:function(v){cmpWin=v;renderCompare();},setCompareFactor:function(v){cmpFac=v;renderCompare();},renderPerf:renderPerf,renderAlloc:renderAlloc,renderBondStruct:renderBondStruct,renderCorr:renderCorr,renderCampisi:renderCampisi,ensureDurKF:ensureDurKF,ensureCorrShard:ensureCorrShard,refreshDurKF:refreshDurKF,setCurrent:function(d){CURRENT=d;idxZoom=null;navZoom=null;}};
+window.__PB={refreshIdxCompare:refreshIdxCompare,renderHead:renderHead,setCompareWindow:function(v){cmpWin=v;renderCompare();},setCompareFactor:function(v){cmpFac=v;renderCompare();},renderPerf:renderPerf,renderAlloc:renderAlloc,renderBondStruct:renderBondStruct,renderBondDetails:renderPureBondHoldingSections,renderCorr:renderCorr,renderCampisi:renderCampisi,ensureDurKF:ensureDurKF,ensureCorrShard:ensureCorrShard,refreshDurKF:refreshDurKF,setCurrent:function(d){CURRENT=d;idxZoom=null;navZoom=null;}};
 window.setNavRange=setNavRange;window.togglePeerPctlFac=togglePeerPctlFac;window.resetNavZoom=resetNavZoom;window.resetIdxZoom=resetIdxZoom;window.switchIndexBucket=switchIndexBucket;window.switchBondPeriod=switchBondPeriod;window.switchPureBondBasis=switchPureBondBasis;window.switchCorrWin=switchCorrWin;window.switchIndexCorrWin=switchIndexCorrWin;window.switchFacWin=switchFacWin;window.switchPeerFac=switchPeerFac;window.doCompare=doCompare;window.clearCompare=clearCompare;window.switchTab=switchTab;window.fillCmpOptions=fillCmpOptions;window.renderCompare=renderCompare;
 })();
