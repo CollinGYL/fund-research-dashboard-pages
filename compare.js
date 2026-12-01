@@ -219,5 +219,9 @@
  codes.addEventListener('keydown',e=>{if(e.key==='Enter')submit();});
  const q=parameters();$('#compare-mode').value=q.get('mode')==='history'?'history':'current';$('#compare-mode').addEventListener('change',submit);
  const period=q.get('comparePeriod');if(['3','6','12','36','all'].includes(period))$('#compare-period').value=period;
- codes.value=q.get('codes')||'';if(codes.value)submit();else status.textContent='在分类列表勾选2—4只同类基金，或在这里输入代码。';
+ const linkedCodes=q.get('codes')||'';
+ if(!codes.value.trim()) codes.value=linkedCodes;
+ $('#compare-run').disabled=false;
+ if(linkedCodes&&codes.value===linkedCodes) submit();
+ else status.textContent='在分类列表勾选2—4只同类基金，或在这里输入代码。';
 })();

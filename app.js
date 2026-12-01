@@ -970,6 +970,8 @@ function renderFunds(refreshOpenSuggestions = true) {
   const pageItems = visible.slice(start, start + PAGE_SIZE);
   queueHistoricalPage(pageItems);
   resultCount.textContent = listResultCountText(visible);
+  const focused = document.activeElement;
+  const focusedSort = focused?.dataset?.sortKey && listHead.contains(focused) ? focused.dataset : null;
   renderListHead();
   listHead.querySelectorAll('th').forEach(header => header.setAttribute('aria-sort', 'none'));
   const historicalSortUnavailable = isHistoricalDate() && !historicalSortReady(visible);
@@ -981,14 +983,22 @@ function renderFunds(refreshOpenSuggestions = true) {
     if (unavailable) button.title = '历史净值覆盖全部当前筛选基金且实际日期一致后可排序';
     button.setAttribute('aria-pressed', String(selected));
     button.textContent = button.textContent.replace('↕', selected ? (sortState.direction === 'asc' ? '↑' : '↓') : '↕');
+    if (!unavailable && focusedSort?.sortKey === button.dataset.sortKey && focusedSort.sortMetric === button.dataset.sortMetric) {
+      button.focus({preventScroll:true});
+    }
   });
   if (activeCategory === 'active-equity' && classificationRankState.name) {
     listHead.querySelector('.table-filter-heading.is-active')?.setAttribute('aria-sort', classificationRankState.direction === 'asc' ? 'ascending' : 'descending');
   }
   const columnCount = listHead.querySelectorAll("th").length;
+  const query = encodeURIComponent(search.value.trim());
+  const searchAll = query && activeCategory !== 'all' && lifecyclePoolScope === 'current'
+    ? `<a href="index.html?navDate=latest&amp;q=${query}#samples">在全部当前基金中查找</a>` : '';
+  const searchHistory = lifecyclePoolScope === 'current'
+    ? `<a href="index.html?pool=history&amp;navDate=latest&amp;q=${query}#samples">查看含已退出基金的历史目录</a>` : '';
   grid.innerHTML = pageItems.length
     ? pageItems.map(fundRow).join("")
-    : `<tr><td colspan="${columnCount}" class="empty-state fund-search-empty">没有找到匹配的基金。${lifecyclePoolScope === "current" ? `<a href="index.html?pool=history&navDate=latest&q=${encodeURIComponent(search.value.trim())}">查看含已退出基金的历史目录</a>` : ""}</td></tr>`;
+    : `<tr><td colspan="${columnCount}" class="empty-state fund-search-empty">没有找到匹配的基金。${searchAll || searchHistory ? `<div class="fund-search-empty-actions">${searchAll}${searchHistory}</div>` : ''}</td></tr>`;
   prepareMobileFundCards();
   renderPagination(visible.length);
   renderDecisionControls(visible);
@@ -1542,7 +1552,8 @@ function renderDecisionControls(visible) {
   const moreFiltersOpen = Boolean(target.querySelector('.compact-more-filters')?.open);
   const jointFiltersOpen = Boolean(target.querySelector('.joint-filter-controls')?.open);
   const moreFilterCount = Number(lifecyclePoolScope === 'history') + Number(ageFilter !== 'all') + Number(dataFilter !== 'all') + Number(activeEquityProfileFilter !== 'all') + Number(Boolean(classificationRankState.name));
-  target.innerHTML = `${listView === 'complete' ? '' : convert(fundSizeHeader())}
+  const joint = target.querySelector('.joint-filter-controls');
+  const markup = `${listView === 'complete' ? '' : convert(fundSizeHeader())}
     <details class="joint-filter-controls"${jointFiltersOpen?' open':''}><summary>收益 / 回撤 / 规模${hasJointPerformanceFilters() || fundSizeFilterState !== 'all' ? ' · 已设' : ''}</summary><div class="joint-filter-panel">
     <label>收益与回撤区间<select id="joint-filter-period"${isHistoricalDate()?' disabled':''}>${[...PERIOD_SETS.short,...PERIOD_SETS.long.filter(([key])=>key!=='1y'),['ytd','今年以来']].map(([key,label])=>`<option value="${key}"${jointFilterPeriod===key?' selected':''}>${label}</option>`).join('')}</select></label>
     <label>收益至少（%）<input id="joint-min-return"${isHistoricalDate()?' disabled':''} type="number" step="any" inputmode="decimal" value="${escapeHtml(minimumReturnFilter)}" placeholder="不限"></label>
@@ -1558,6 +1569,26 @@ function renderDecisionControls(visible) {
     <label>数据范围<select id="decision-data"><option value="all">不限</option><option value="summary"${dataFilter === 'summary' ? ' selected' : ''}>有可用摘要</option><option value="holdings"${dataFilter === 'holdings' ? ' selected' : ''}>完整股票持仓与资产配置同报告期</option></select></label>
     ${activeCategory === 'active-equity' ? `<div class="compact-profile-filters">${convert(classificationHeader('sector'))}${listView === 'portfolio' || !validHomepageFundMap(window.FUND_STOCK_CLASSIFICATION) ? '' : convert(classificationHeader('industry'))}</div>` : ''}
     </div></details>`;
+  if (joint) {
+    const template = document.createElement('template');
+    template.innerHTML = markup;
+    const next = template.content.querySelector('.joint-filter-controls');
+    joint.querySelector('summary').textContent = next.querySelector('summary').textContent;
+    joint.querySelector('.joint-filter-panel p').textContent = next.querySelector('.joint-filter-panel p').textContent;
+    joint.querySelector('#joint-size-filter').previousSibling.textContent = next.querySelector('#joint-size-filter').previousSibling.textContent;
+    for (const input of next.querySelectorAll('input, select')) {
+      const existing = joint.querySelector(`#${input.id}`);
+      existing.disabled = input.disabled;
+      if (existing !== document.activeElement && existing.value !== input.value) existing.value = input.value;
+    }
+    // Keep the controls mounted so native Tab can advance after applying a value.
+    while (joint.previousElementSibling) joint.previousElementSibling.remove();
+    while (joint.nextElementSibling) joint.nextElementSibling.remove();
+    if (next.previousElementSibling) joint.before(next.previousElementSibling);
+    while (next.nextElementSibling) target.append(next.nextElementSibling);
+  } else {
+    target.innerHTML = markup;
+  }
   document.querySelector('#page-size').value = String(PAGE_SIZE);
   document.querySelector('#mobile-category').value = activeCategory;
   const sortColumns = listView === 'complete' ? [...visiblePeriods(), ['ytd', '今年以来']].flatMap(([key,label]) => [[key, `${label}收益`, 'return'], [key, `${label}回撤`, 'drawdown']]) : decisionColumns().filter(c=>c[2]);

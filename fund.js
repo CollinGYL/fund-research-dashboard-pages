@@ -3237,10 +3237,11 @@ function bindTabs(onActivate = null) {
     url.searchParams.delete("navigation");
     try { history.replaceState(null, "", url); } catch (_) { /* standalone file viewer */ }
     const tabNav = button.closest('.fund-tab-nav');
+    const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
     if (tabNav && tabNav.scrollWidth > tabNav.clientWidth) {
-      tabNav.scrollTo({left: Math.max(0, button.offsetLeft - tabNav.clientWidth / 2 + button.offsetWidth / 2), behavior: 'smooth'});
+      tabNav.scrollTo({left: Math.max(0, button.offsetLeft - tabNav.clientWidth / 2 + button.offsetWidth / 2), behavior});
     }
-    document.querySelector(".fund-tab-nav")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    tabNav?.scrollIntoView({behavior, block: 'start'});
   }));
   buttons.forEach((button,index) => {
     button.id=`tab-${button.dataset.tab}`;
@@ -3253,7 +3254,7 @@ function bindTabs(onActivate = null) {
       event.preventDefault();
       const visible = buttons.filter(b => !b.hidden);
       const next=event.key==='Home'?visible[0]:event.key==='End'?visible.at(-1):visible[(visible.indexOf(button)+offset+visible.length)%visible.length];
-      next.focus(); next.click();
+      next.focus({preventScroll:true}); next.click();
     });
   });
   const saved = new URLSearchParams(query.get('list')||'');

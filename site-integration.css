@@ -438,6 +438,9 @@ body.workbench.warm-workbench .unified-performance-chart .performance-hover-draw
 .comparison-page .comparison-export,
 .comparison-page #compare-run {min-height:40px;padding:7px 12px;border:1px solid var(--line);border-radius:4px;font:inherit;background:var(--white);color:var(--ink);cursor:pointer;}
 .comparison-page #compare-run {background:#78252e;border-color:#78252e;color:white;font-weight:650;}
+.comparison-page #compare-run:disabled {background:#ede8e1;border-color:#d4cbc2;color:#584d43;cursor:wait;}
+.fund-search-empty-actions {display:flex;flex-wrap:wrap;justify-content:center;gap:6px 16px;margin-top:8px;}
+.fund-search-empty-actions a {text-decoration:underline;text-underline-offset:3px;}
 .comparison-page :is(.comparison-export,#compare-run):focus-visible {outline:2px solid #254965;outline-offset:3px;}
 .comparison-result-table {font-variant-numeric:tabular-nums;}
 .comparison-result-table tbody th {background:transparent;text-align:left;}
@@ -467,4 +470,16 @@ body.workbench.warm-workbench :is(.pb-scope .method-note,.pb-scope .subpanel-hea
   .comparison-result-table tbody td:nth-child(4) {grid-column:1 / -1;}
   .comparison-cell-label {display:block;color:#514940;font-size:13px;}
   .comparison-page .comparison-export,.comparison-page #compare-run,[data-pb-holdings-status] button {min-height:44px;}
+}
+.list-compare-actions[hidden] {display:none !important;}
+@media (max-width:760px) {
+  body.workbench.warm-workbench:has(.list-compare-actions:not([hidden])) {padding-bottom:calc(80px + env(safe-area-inset-bottom));}
+  body.workbench.warm-workbench .list-compare-actions:not([hidden]) {
+    position:fixed;inset:auto 0 0;z-index:30;display:grid;grid-template-columns:minmax(0,1fr) auto;
+    gap:3px 8px;padding:6px 12px calc(6px + env(safe-area-inset-bottom));background:#fffdf8;
+    border-top:1px solid #cfc3b6;box-shadow:0 -2px 8px #33281d18;
+  }
+  body.workbench.warm-workbench .list-compare-actions button {min-height:44px;font-size:14px;}
+  body.workbench.warm-workbench .list-compare-actions [data-list-compare-run]:not(:disabled) {background:#78252e;border-color:#78252e;color:white;}
+  .list-compare-actions [data-list-compare-status] {grid-column:1 / -1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:#54493e;}
 }
