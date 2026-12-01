@@ -250,7 +250,7 @@ function draw(){
  $('#mixed-nav').hidden=!mixed();
  $('#mixed-nav').innerHTML=mixed()?['hybrid','first','second'].map(id=>`<button data-sub="${id}" aria-pressed="${k===id}">${id==='hybrid'?'两类总览':names[id]}</button>`).join(''):'';
  root.querySelector('.seg').innerHTML=Object.entries({'1w':'近一周','1m':'近一月','3m':'近三月'}).map(([id,label])=>`<button data-win="${id}" aria-pressed="${id===period}">${label}</button>`).join('');
- $('#title').textContent=k==='hybrid'?'混合债基 · 选择研究类别':funds[k]+'市场概览';const catalogDate=window.FUND_DASHBOARD_CATALOG?.as_of || data.asof;
+ $('#title').textContent=k==='hybrid'?'混合债基 · 选择研究类别':funds[k]+'市场概览';const catalogDate=window.FUND_DASHBOARD_CATALOG?.as_of || window.FUND_HOME_PERFORMANCE?.as_of || data.asof;
  $('#dates').textContent=d.start+' 至 '+data.end+(catalogDate>data.end?' · 目录截至 '+catalogDate+'，概览等待同期数据':'');
  if(k==='hybrid'){
    $('#body').innerHTML=searchBox()+subtype()+market()+methods();
@@ -290,6 +290,16 @@ root.addEventListener('input',e=>{if(e.target.id==='lookup'){chosen=e.target.val
 
 draw();
 }
+let marketVersion, marketRequest;
+function loadMarket(version) {
+ if (!marketRequest || marketVersion !== version) {
+  marketVersion = version;
+  const request = loadHomepageScript('https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/category_market.js?v='+encodeURIComponent(version||''),'分类市场行情',()=>window.FUND_CATEGORY_MARKET);
+  marketRequest = request;
+  request.catch(()=>{if(marketRequest===request)marketRequest=null;});
+ }
+ return marketRequest;
+}
 function update(host,key,cutoff,version,change,pureScope){
  const view=keys[key];if(!view)return;
  const token=JSON.stringify([view,cutoff,version,pureScope]);
@@ -299,7 +309,7 @@ function update(host,key,cutoff,version,change,pureScope){
  const panel=document.createElement('div');shadow.replaceChildren(panel);
  if(cutoff){panel.textContent='当前按 '+cutoff+' 回看净值。分类市场概览可切回最新净值日查看。';return;}
  panel.textContent='正在加载分类市场行情…';
- loadHomepageScript('https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/category_market.js?v='+encodeURIComponent(version||''),'分类市场行情',()=>window.FUND_CATEGORY_MARKET)
+ loadMarket(version)
  .then(data=>{
    if(host.dataset.request!==token)return;
    panel.innerHTML=shell;

@@ -1,12 +1,38 @@
-/* Optional summaries share in-flight loads; rank failures keep the catalog usable. */
-(function(){
- const items=[['fund_lifecycle_ranks.js','FUND_LIFECYCLE_RANKS'],['bond_fusion_index.js','BOND_CB_FUSION_INDEX']];
- const status=document.createElement('p');status.className='method-note';status.hidden=true;
- document.querySelector('#data-scope-details')?.append(status);
- function one([name,key]){
-  if(window[key])return Promise.resolve();
-  return new Promise((resolve,reject)=>{const s=document.createElement('script');let done=false;const finish=e=>{if(done)return;done=true;clearTimeout(timer);s.remove();e?reject(e):resolve();};const timer=setTimeout(()=>finish(Error(name+' 加载超时')),15000);s.src='https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/'+name;s.async=true;s.onload=()=>finish(window[key]?null:Error(name+' 内容不完整'));s.onerror=()=>finish(Error(name+' 暂时无法加载'));document.head.append(s);});
- }
- function refresh(){const tasks=items.map(one);window.FundRankReady=tasks[0];Promise.allSettled(tasks).then(results=>{const failures=results.filter(x=>x.status==='rejected');status.hidden=!failures.length;if(failures.length){status.textContent='部分分类摘要尚未加载。';const b=document.createElement('button');b.textContent='重试';b.onclick=refresh;status.append(b);}const update=()=>{if(typeof renderFunds==='function'&&typeof funds!=='undefined'&&funds.length)renderFunds();};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',update,{once:true});else update();});}
- refresh();
-})();
+/* A compact directory for the default list. The full catalog handles the other views. */
+(function (root) {
+  'use strict';
+  if (/\/fund\.html$/.test(location.pathname)) {
+    const code = new URLSearchParams(location.search).get('code')?.toUpperCase();
+    if (/^\d{6}\.(?:OF|SH|SZ)$/.test(code || '')) {
+      const link = document.createElement('link');
+      link.rel = 'preload';
+      link.as = 'script';
+      link.href = 'https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/funds/' + encodeURIComponent(code) + '.js?v=history-v4';
+      document.head.append(link);
+    }
+    return;
+  }
+
+  function open(payload) {
+    if (payload?.schema_version !== 1 || !payload.ready || !payload.rows?.length ||
+        !payload.lifecycle?.records || payload.lifecycle.catalog_generated_at !== payload.generated_at ||
+        !payload.fusion || payload.fields?.at(-1) !== 'managers') throw Error('轻量目录尚未就绪');
+    const funds = payload.rows.map(row => {
+      const [code, name, category, category_label, internal_category, subtype, broad_type, manager,
+        inception_date, fund_company, benchmark, latest_date, annualReturn, annualDrawdown, report_date,
+        net_asset, stock_weight, convertible_bond_weight, durationDate, durationValue, rankDate,
+        rank, drawdown, managerDate, managers] = row;
+      return {code, name, category, category_label, internal_category, subtype, broad_type, manager,
+        inception_date, fund_company, benchmark,
+        performance:{latest_date, returns:{'1y':annualReturn}, drawdowns:{'1y':annualDrawdown}},
+        asset:{report_date, net_asset, stock_weight, convertible_bond_weight},
+        duration:{report_date:durationDate, value:durationValue},
+        listFacts:{rankDate, rank, drawdown, managerDate, managers}};
+    });
+    root.FUND_LIFECYCLE_DATA = payload.lifecycle;
+    root.BOND_CB_FUSION_INDEX = payload.fusion;
+    return {homePerformance:true, generated_at:payload.generated_at, as_of:payload.as_of,
+      source:payload.source, counts:payload.counts, funds};
+  }
+  root.HomePerformance = {open};
+})(window);
