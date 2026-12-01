@@ -942,11 +942,15 @@ function annualPeerRankBlock(perf){
     <p class="method-note">以复权净值计算；夏普、卡马使用年化收益，夏普的无风险利率为 1.5%／年。收益排名按现行长债／短债分类、每基金一个份额，同年同日且净值覆盖完整才入榜，未纳入已退出现行目录的产品。样本不足或排名资料未就绪时留空。</p>`;
 }
 
-function renderPerf(d){
+function renderPerf(d, initialRange=null){
+  if(initialRange){navRangeKey=null;navZoom={x0:Date.parse(initialRange.start),x1:Date.parse(initialRange.end)};}
   const p=d.perf;
   const navChart=`<div id="navPerfWrap">${navPerfChart(d)}</div>`;
-  const annBar=barChart((p.annual||[]).map(a=>({label:a.year+(a.partial?"*":""),v:a.cum})),{h:200,pctY:true});
-  const annNote=(p.annual||[]).some(a=>a.partial)?`<div class="method-note">*成立首年不满整年</div>`:"";
+  const annualRows=p.annual||[], lastYear=annualRows.at(-1);
+  const annualEnd=lastYear?.end || p.curve?.nav?.at(-1)?.[0];
+  const annBar=window.WarmPerformance?.annualSeriesChart ? window.WarmPerformance.annualSeriesChart(annualRows.map(a=>({
+    year:a.year,value:a.cum,start:a.start,end:a.end,partial:a.partial||String(a.year)===annualEnd?.slice(0,4)
+  })),annualEnd) : barChart(annualRows.map(a=>({label:a.year+(a.partial?"*":""),v:a.cum})),{h:200,pctY:true});
   const stageTbl=stageTable(p.stage||[]);
   const durLast=(d.alloc.duration||[]).slice(-1)[0]||{};
   const lib=window.BOND_INDEX_LIB;
@@ -967,7 +971,7 @@ function renderPerf(d){
           ③阶段表现(8列)/④月度表现(14列热力图) 压到半幅必横滚,仍保持整行不动。 */""}
     ${sub("净值走势与区间回撤","区间首日净值 = 1",navChart).replace('class="subpanel"','class="subpanel unified-performance-panel"')}
     <div class="two-column">
-      ${sub("年度表现","分年度收益率",annBar+annNote)}
+      ${sub("年度表现","分年度收益率",annBar)}
       ${sub("同类排名","当前同类产品 · 相同净值截止日",peerRankBlock(d))}
     </div>
     ${sub("历年同类排名","自然年度风险收益 · 同类收益名次",annualPeerRankBlock(p))}

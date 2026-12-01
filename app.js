@@ -77,7 +77,7 @@ let classificationNameCache = {};
 let suggestedFunds = [];
 let listSearchCandidates = [];
 let activeSuggestionIndex = -1;
-let searchEditedBeforeCatalog = false;
+let searchEditedBeforeCatalog = Boolean(search.value || search.dataset?.editedBeforeApp);
 let stockClassificationPromise = null;
 let stockClassificationError = null;
 let classificationSummaryPromise = null;
@@ -249,6 +249,13 @@ function matchesNavDate(fund) {
     : navDateScope === 'all' || lifecyclePoolScope === 'history' || !latestNavDate() || fund.performance?.latest_date === latestNavDate();
 }
 function listResultCountText(visible) {
+  // The derived first-page directory also carries totals for the full contemporaneous pool.
+  const first = window.HomePerformance?.first;
+  const group = catalog?.homePerformance && first?.generated_at === catalog.generated_at &&
+    lifecyclePoolScope === 'current' && navDateScope === 'latest' ? first?.groups?.[activeCategory] : null;
+  const page = group?.pages?.[filter.value || 'all'];
+  if (page) return `分类总数 ${group.current.toLocaleString('zh-CN')}只 · 净值日期范围可用 ${page.count.toLocaleString('zh-CN')}只 · 当前结果 ${visible.length.toLocaleString('zh-CN')}只`;
+
   const scope = categoryFunds();
   const subtype = filter.value;
   const available = scope.filter(fund => (subtype === 'all' || fund.internal_category === subtype) && matchesNavDate(fund));
@@ -668,13 +675,12 @@ function extraHeaders() {
 
 function renderListHead() {
   listHead.closest("table").querySelector("colgroup[data-complete-widths]")?.remove();
-  IndustryBars.controls(activeCategory,listView);
   renderClassificationSummaryStatus();
   document.body.dataset.listView = listView;
   listHead.closest('table').classList.toggle('active-equity-mode', activeCategory === 'active-equity' && listView === 'complete');
   if (listView !== 'complete') {
     listHead.closest('table').classList.remove('all-fund-mode');
-    listHead.innerHTML = `<tr><th>基金 / 经理</th>${decisionColumns().map(([key, label, metric]) => key==='industry' && activeCategory==='active-equity' ? classificationHeader('industry') : `<th>${metric ? `<button data-sort-key="${key}" data-sort-metric="${metric}">${label} ↕</button>` : label}</th>`).join('')}</tr>`;
+    listHead.innerHTML = `<tr><th>基金 / 经理</th>${decisionColumns().map(([key, label, metric]) => key==='industry' && activeCategory==='active-equity' ? classificationHeader('industry') : `<th data-column-key="${key}">${metric ? `<button data-sort-key="${key}" data-sort-metric="${metric}">${label} ↕</button>` : label}</th>`).join('')}</tr>`;
     return;
   }
   const periods = visiblePeriods();
@@ -809,6 +815,7 @@ function prepareMobileFundCards() {
     );
   });
   bindFundComparisonSelection();
+  IndustryBars.controls(activeCategory,Boolean(grid.querySelector?.('[data-industry-code]')));
   IndustryBars.hydrate(grid);
 }
 
@@ -1168,10 +1175,12 @@ function renderFunds(refreshOpenSuggestions = true) {
     ? `<a href="index.html?navDate=latest&amp;q=${query}#samples">在全部当前基金中查找</a>` : '';
   const searchHistory = lifecyclePoolScope === 'current'
     ? `<a href="index.html?pool=history&amp;navDate=latest&amp;q=${query}#samples">查看含已退出基金的历史目录</a>` : '';
+  const openingFocus = document.activeElement?.closest?.('[data-opening-row]')?.dataset.fundCode;
   grid.innerHTML = pageItems.length
     ? pageItems.map(fundRow).join("")
     : `<tr><td colspan="${columnCount}" class="empty-state fund-search-empty">没有找到匹配的基金。${searchAll || searchHistory ? `<div class="fund-search-empty-actions">${searchAll}${searchHistory}</div>` : ''}</td></tr>`;
   prepareMobileFundCards();
+  if (openingFocus) grid.querySelector(`tr[data-fund-code="${openingFocus}"] a`)?.focus({preventScroll:true});
   renderPagination(total);
   renderDecisionControls(visible);
   if (refreshOpenSuggestions && document.activeElement === search && search.value.trim() && !suggestionList.hidden) renderSuggestions(search);
@@ -1617,8 +1626,10 @@ function renderCoverageDates(sourceFunds) {
 
 function initializeCatalog() {
   if (catalogPromise) return catalogPromise;
-  resultCount.textContent = '正在加载基金目录…';
-  grid.innerHTML = '<tr><td class="empty-state fund-search-empty">正在加载基金目录…</td></tr>';
+  if (!grid.querySelector?.('[data-opening-row]')) {
+    resultCount.textContent = '正在加载基金目录…';
+    grid.innerHTML = '<tr><td class="empty-state fund-search-empty">正在加载基金目录…</td></tr>';
+  }
   const standard = () => {
     const lifecycle = loadCatalogLifecycle();
     const fusion = window.HomePerformance && !window.BOND_CB_FUSION_INDEX
@@ -1695,7 +1706,7 @@ window.addEventListener('online', () => {
 });
 
 const DECISION_COLUMNS = {
-  performance: [['1y','近1年 / 同类位置','return'], ['risk1y','近1年最大回撤','decision'], ['size','合计规模','decision'], ['risk_exposure','主要风险暴露']],
+  performance: [['1y','近1年收益 / 同类位置','return'], ['risk1y','近1年最大回撤','decision'], ['size','合计规模','decision'], ['risk_exposure','主要风险暴露']],
   portfolio: [['size','合计规模','decision'], ['exposure','股票 / 转债'], ['industry','主要行业'], ['concentration','前十大 / 杠杆'], ['duration','久期 / 持仓日期']],
   changes: [['size_change','规模变化','decision'], ['stock_change','仓位变化','decision'], ['industry_change','行业变化','decision'], ['entries','完整持仓名单变化']],
 };
@@ -1736,7 +1747,7 @@ function decisionFundRow(fund) {
   const fields = {
     '1y': () => cell(signed(performanceMetric(fund, '1y', 'return')), rank),
     current_drawdown: () => cell(formatPercent(s?.current_drawdown, 2, false, {preserveSmall:true}), FundResearch.finite(s?.current_drawdown) ? (s.current_drawdown < -1e-8 ? `未修复 · 距高点${s.underwater_days}天` : '已修复 / 新高') : '—'),
-    risk1y: () => cell(formatPercent(performanceMetric(fund, '1y', 'drawdown'), 2, false, {preserveSmall:true}), FundResearch.finite(s?.drawdown_top_pct) ? `损失较小前${Math.max(1, Math.ceil(s.drawdown_top_pct * 100))}%` : isHistoricalDate() ? '历史同类排名 —' : '排名待计算'),
+    risk1y: () => cell(formatPercent(performanceMetric(fund, '1y', 'drawdown'), 2, false, {preserveSmall:true}), FundResearch.finite(s?.drawdown_top_pct) ? `回撤由小到大 · 前${Math.max(1, Math.ceil(s.drawdown_top_pct * 100))}%` : isHistoricalDate() ? '历史同类排名 —' : '排名待计算'),
     size: () => cell(formatMoney(a.net_asset), a.report_date || '暂无披露'),
     risk_exposure: () => fund.category==='pure-bond' ? cell(FundResearch.finite(fund.duration?.value) ? Number(fund.duration.value).toFixed(2)+' 年' : '—', '披露久期 · '+(fund.duration?.report_date || '—')) : cell(fund.category==='active-equity'?('股票 '+formatPercent(a.stock_weight)):('股票 '+formatPercent(a.stock_weight)+' / 转债 '+formatPercent(a.convertible_bond_weight)), (a.report_date||'—')+' · 占净值'),
     exposure: () => cell(fund.category==='active-equity'?formatPercent(a.stock_weight):`${formatPercent(a.stock_weight)} / ${formatPercent(a.convertible_bond_weight)}`, `${a.report_date || '—'} · 占净值`),
@@ -1851,7 +1862,9 @@ function syncTopScrollbar() {
   const top = document.querySelector('#table-top-scroll'), wrap = document.querySelector('.fund-list-wrap');
   const width = wrap.scrollWidth, visibleWidth = wrap.clientWidth;
   if (top.firstElementChild.style.width !== width+'px') top.firstElementChild.style.width = width+'px';
-  top.hidden = width <= visibleWidth;
+  const hasOverflow = width > visibleWidth + 1;
+  top.hidden = !hasOverflow;
+  document.querySelector('.table-scroll-hint')?.classList?.toggle('has-table-overflow', hasOverflow);
 }
 
 document.querySelector('#table-top-scroll').addEventListener('scroll', event => { document.querySelector('.fund-list-wrap').scrollLeft = event.target.scrollLeft; });

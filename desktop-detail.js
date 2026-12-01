@@ -72,6 +72,13 @@
     for (const [head, state] of tableStates) {
       if (!head.isConnected || !page.contains(head) || head.closest('table') !== state.table) tableStates.delete(head);
     }
+    if (!desktop.matches) {
+      tableStates.forEach((state,head)=>clearHead(head,state));
+      tableStates.clear();
+      observed.forEach(node=>sizes?.unobserve(node));
+      observed.clear();
+      return;
+    }
     page.querySelectorAll('table > thead').forEach(head => {
       const table = head.closest('table');
       if (table.parentElement.closest('table') || tableStates.has(head)) return;
@@ -112,6 +119,7 @@
   function measure() {
     scheduled = false;
     if (discoveryNeeded) discover();
+    if (!desktop.matches) return;
     const topHeight = header.getBoundingClientRect().height + categories.getBoundingClientRect().height;
     setPixels('--desktop-header-height', header.getBoundingClientRect().height);
     setPixels('--desktop-category-height', categories.getBoundingClientRect().height);
@@ -138,12 +146,22 @@
     if (!scheduled) { scheduled = true; requestAnimationFrame(measure); }
   }
   if (typeof MutationObserver === 'function') {
-    new MutationObserver(() => { discoveryNeeded = true; schedule(); }).observe(page, {
+    new MutationObserver(records => {
+      const relevant=records.filter(record=>record.target.nodeType===1 &&
+        !record.target.closest('svg,.mini-line-hover-card,.performance-hover-card,.bc-line-reading,.bap-chart-readout'));
+      if(!relevant.length)return;
+      // Sticky table geometry only applies on desktop. Chart hover and small-screen
+      // scrolling should never enumerate the complete detail page.
+      if(relevant.some(record=>record.type==='childList' &&
+        (record.target===page || desktop.matches && [...record.addedNodes,...record.removedNodes].some(node=>
+          node.nodeType===1 && (node.matches('table,thead,.fund-tab-nav') || node.querySelector('table,thead,.fund-tab-nav')))))) discoveryNeeded=true;
+      if(desktop.matches || discoveryNeeded)schedule();
+    }).observe(page, {
       childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'open']
     });
   }
-  window.addEventListener('scroll', schedule, { passive: true, capture: true });
+  window.addEventListener('scroll', () => { if(desktop.matches)schedule(); }, { passive: true, capture: true });
   window.addEventListener('resize', schedule, { passive: true });
-  desktop.addEventListener?.('change', schedule);
+  desktop.addEventListener?.('change', () => { discoveryNeeded=true; schedule(); });
   schedule();
 })();

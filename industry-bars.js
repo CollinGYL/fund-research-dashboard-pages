@@ -56,9 +56,9 @@
       load(prefix).then(()=>paint(node),()=>paint(node));
     });
   }
-  function controls(category,view) {
+  function controls(category,hasIndustryCells) {
     const el=document.querySelector('#industry-bar-controls');if(!el)return;
-    el.hidden=category==='all'||category==='pure-bond'||view==='changes';
+    el.hidden=category==='all'||category==='pure-bond'||!hasIndustryCells;
     el.querySelectorAll('button[data-industry-level]').forEach(b=>{const active=b.dataset.industryLevel===level;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
   }
   function setLevel(value) {

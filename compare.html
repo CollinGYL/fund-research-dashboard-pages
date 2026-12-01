@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="基金分类详细研究：业绩回撤、资产配置、行业持仓、调仓、相关性与归因。" />
+    <meta name="description" content="比较同一类别 2–4 只基金的同期收益、最大回撤、持仓披露和收益相关性。" />
     <meta name="robots" content="noindex,nofollow,noarchive,nosnippet,noimageindex" />
     <meta name="referrer" content="no-referrer" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'" />
@@ -12,15 +12,71 @@
     <link rel="stylesheet" href="styles.css?v=aed1af97cc9e" />
     <link rel="stylesheet" href="pure-bond-reference.css?v=7caca2c1b4c0" />
     <link rel="stylesheet" href="review.css?v=06ddc33d12cb" />
-    <script src="review-core.js?v=165301be6264" defer></script>
+    <script src="review-core.js?v=173bfa689ddb" defer></script>
     <link rel="stylesheet" href="fund-lifecycle.css?v=0650bd1ceefa">
     <script src="https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/fund_lifecycle_overlay.js" defer></script>
     <script src="fund-lifecycle.js?v=7e82ce935450" defer></script>
       <link rel="stylesheet" href="warm-ui-repair.css?v=b79847a78436">
       <link rel="stylesheet" href="demo-theme.css?v=6d2c2429f465">
-    <link rel="stylesheet" href="desktop-detail.css?v=efe646dce1de">
+    <link rel="stylesheet" href="desktop-detail.css?v=790cb6cae795">
     <link rel="stylesheet" href="ui-integration.css?v=1bee2976fd88">
     <link rel="stylesheet" href="site-integration.css?v=022764ad698b">
+
+    <style>
+      .comparison-page [hidden] {display:none !important;}
+      body.workbench.warm-workbench .comparison-page .fund-page-hero {
+        display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:14px;
+      }
+      .comparison-page .fund-page-hero h1 {margin:0;}
+      .comparison-page #compare-group {margin:0 0 5px;}
+      .comparison-page #compare-edit,.comparison-page .comparison-export {
+        padding:5px 10px;min-height:44px;border:1px solid #bdb2a4;border-radius:4px;
+        color:#3f382e;background:#fff;font:inherit;white-space:nowrap;cursor:pointer;
+      }
+      .comparison-page :is(#compare-edit,summary):focus-visible {outline:2px solid #254965;outline-offset:3px;}
+      .comparison-page :is(.comparison-summary,.unified-performance-chart) .subpanel-heading {
+        flex-direction:row;align-items:center;justify-content:space-between;gap:6px;
+      }
+      .comparison-page .comparison-summary [data-common-dates] {
+        color:#514940;margin:6px 0 12px;line-height:1.5;font-size:13px;font-variant-numeric:tabular-nums;
+      }
+      .comparison-page [data-comparison-metrics] .comparison-matrix {
+        width:100%;min-width:0;max-width:100%;border-collapse:collapse;table-layout:fixed;
+      }
+      body.workbench.warm-workbench .comparison-page .comparison-matrix :is(th,td) {
+        padding:10px 8px;border-bottom:1px solid #ded9ce;text-align:right;vertical-align:middle;
+        font-size:14px;line-height:1.45;white-space:normal;overflow-wrap:anywhere;
+      }
+      body.workbench.warm-workbench .comparison-page .comparison-matrix tr>:first-child {text-align:left;}
+      .comparison-matrix thead {background:#f5f3ef;}
+      .comparison-matrix a {color:inherit;text-decoration:underline;text-decoration-color:#bdb4a7;text-underline-offset:3px;}
+      .comparison-matrix a small {display:block;font-size:12px;color:#615a50;font-weight:400;white-space:nowrap;}
+      .comparison-matrix td strong {font-size:clamp(16px,1.4vw,21px);font-variant-numeric:tabular-nums;white-space:nowrap;}
+      .comparison-page .comparison-matrix-pair tr>:first-child {width:24%;}
+      .comparison-page .comparison-matrix-group tr>:first-child {width:48%;}
+      .comparison-page .comparison-audit {margin:5px 0 0;}
+      .comparison-page .comparison-audit summary {padding:12px 0;cursor:pointer;font-size:14px;color:#46413a;}
+      .comparison-audit dl {margin:0;}
+      .comparison-audit dl>div {padding:8px 0;border-bottom:1px solid #ded9ce;}
+      .comparison-audit dt {font-weight:650;}
+      .comparison-audit dd {margin:4px 0;font-variant-numeric:tabular-nums;}
+      .comparison-page .comparison-scroll-note {margin:6px 0;font-size:13px;color:#514940;}
+      .comparison-page .table-scroll::before {content:none;}
+      .comparison-page .comparison-range-toggle {display:none;}
+      @media(max-width:680px){
+        body.workbench.warm-workbench .comparison-page :is(.comparison-summary,.unified-performance-chart) {padding:14px 12px;}
+        .comparison-page .comparison-summary .subpanel-heading {min-height:0;gap:4px;}
+        .comparison-page .comparison-summary .comparison-export {font-size:13px;}
+        .comparison-page .comparison-matrix-pair a {font-size:14px;}
+        .comparison-page .comparison-matrix tr>:first-child {padding-left:4px;}
+        .comparison-page .comparison-range-toggle {
+          display:inline-flex;align-items:center;justify-content:center;min-height:44px;
+          padding:5px 10px;border:1px solid #bdb2a4;background:#fff;color:#3f382e;border-radius:4px;cursor:pointer;
+        }
+        .comparison-page .unified-performance-chart .subpanel-heading {display:flex;align-items:center;justify-content:space-between;gap:6px;}
+        .comparison-page #compare-chart-dates[data-collapsed] {display:none;}
+      }
+    </style>
   </head>
   <body class="workbench warm-workbench desktop-detail">
     <header class="site-header">
@@ -47,15 +103,33 @@
       </nav>
     </aside>
 
-    <main id="fund-page" class="fund-page section-shell comparison-page"><div class="fund-page-hero"><div><p class="eyebrow">基金比较</p><h1>同类基金比较</h1><p>选择同一分类下的 2–4 只基金。收益和回撤使用相同的起止日，回撤取各基金区间内全部可得复权净值。</p></div></div><article class="subpanel"><div class="compare-controls"><label>基金代码<input id="compare-codes" type="text" placeholder="输入2—4只基金代码" aria-label="比较基金代码"></label><label>对比用途<select id="compare-mode"><option value="current">当前基金对比</option><option value="history">历史资料对比</option></select></label><label>时间范围<select id="compare-period"><option value="3">近3月</option><option value="6">近6月</option><option value="12" selected>近1年</option><option value="36">近3年</option><option value="all">全部共同历史</option></select></label><button id="compare-run" type="button" disabled>开始比较</button></div><p id="compare-status" role="status">正在准备基金比较，可先输入基金代码。</p></article><div id="comparison-result"></div></main>
+    <main id="fund-page" class="fund-page section-shell comparison-page">
+      <header class="fund-page-hero">
+        <div>
+          <p id="compare-group" class="eyebrow">基金比较</p>
+          <h1>同类基金比较</h1>
+        </div>
+        <button type="button" id="compare-edit" aria-expanded="true" aria-controls="compare-settings" hidden>调整比较</button>
+      </header>
+      <section id="compare-settings" class="subpanel" aria-label="调整比较">
+        <div class="compare-controls">
+          <label>基金代码<input id="compare-codes" type="text" placeholder="输入 2–4 只同类基金代码" aria-label="比较基金代码"></label>
+          <label>对比用途<select id="compare-mode"><option value="current">当前基金对比</option><option value="history">历史资料对比</option></select></label>
+          <label>时间范围<select id="compare-period"><option value="3">近3月</option><option value="6">近6月</option><option value="12" selected>近1年</option><option value="36">近3年</option><option value="all">全部共同历史</option></select></label>
+          <button id="compare-run" type="button" disabled>开始比较</button>
+        </div>
+        <p id="compare-status" role="status">正在准备基金比较，可先输入基金代码。</p>
+      </section>
+      <div id="comparison-result"></div>
+    </main>
     <footer>
       <p>财富产品部-基金研究系统看板 · 基金详细分析</p>
     </footer>
 
     <div id="tt" class="tooltip" aria-hidden="true"></div>
     <script src="research-core.js?v=4d0bbc768f90" defer></script>
-    <script src="compare.js?v=267b14a88b5c" defer></script>
-    <script src="desktop-detail.js?v=e411ae6613f9" defer></script>
+    <script src="compare.js?v=0f130541b7a8" defer></script>
+    <script src="desktop-detail.js?v=ba8e1fdb43ff" defer></script>
   <script src="site-integration.js?v=b769293fde37" defer></script>
 <script src="profile-integration.js?v=9de56d3b5560" defer></script>
 </body>

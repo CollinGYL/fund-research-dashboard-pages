@@ -32,7 +32,9 @@
    const x=40+(dates[i]-t0)/(t1-t0||1)*700,y=145-(point[1]-lo)/(hi-lo||1)*118;
    return `<circle class="bc-line-point" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${visible?2.8:6}" fill="${visible?'#8f6d42':'transparent'}"><title>${esc(point[0])} · ${esc(label)}：${num(point[1],4)}${esc(options.suffix||'')}</title></circle>`;
   }).join('');
-  return `<svg class="bc-line" viewBox="0 0 780 180" role="img" aria-label="${esc(label)}历史曲线"><title>${esc(label)}：${esc(valid[0][0])}至${esc(valid.at(-1)[0])}，缺失点不连线</title>${bands.join('')}<path d="M40 20V145H740" class="bc-axis"/><text x="40" y="170">${esc(points[0][0])}</text><text x="650" y="170">${esc(points.at(-1)[0])}</text><text x="5" y="22">${num(hi,2)}</text><text x="5" y="145">${num(lo,2)}</text><path d="${path}" class="bc-series"/>${dots}</svg>`;
+  const latest=valid.at(-1);
+  return `<div class="bc-line-panel"><svg class="bc-line" width="100%" height="180" role="img" tabindex="0" data-bc-line aria-label="${esc(label)}历史曲线，左右方向键查看报告期"><title>${esc(label)}：${esc(valid[0][0])}至${esc(latest[0])}，缺失点不连线</title><svg data-bc-plot x="46" width="calc(100% - 58px)" height="180" viewBox="40 0 700 180" preserveAspectRatio="none" overflow="visible">${bands.join('')}<path d="M40 20V145H740" class="bc-axis"/><path d="${path}" class="bc-series"/>${dots}</svg><text x="46" y="170">${esc(points[0][0])}</text><text x="100%" dx="-12" y="170" text-anchor="end">${esc(points.at(-1)[0])}</text><text x="40" y="25" text-anchor="end">${num(hi,2)}</text>${hi!==lo?`<text x="40" y="145" text-anchor="end">${num(lo,2)}</text>`:''}</svg><output class="bc-line-reading">最近有效值 · ${esc(latest[0])} · ${num(latest[1],4)}${esc(options.suffix||'')}</output></div>`;
+
  }
  function featurePoint(item,date){return item?.points?.find(x=>x[0]===date)||[date,null,null];}
  function fieldTable(features,date){
@@ -194,6 +196,32 @@
   const draw=()=>{const date=host.querySelector('[data-bc-date]')?.value,key=host.querySelector('[data-bc-feature]')?.value||'BondZGYJL',stockKey=host.querySelector('[data-bc-underlying]')?.value||'S_DQ_MV';host.querySelector('[data-bc-output]').innerHTML=bondOutput(p,date,key,stockKey);host.querySelector('[data-bc-feature]')?.addEventListener('change',draw);host.querySelector('[data-bc-underlying]')?.addEventListener('change',draw);};
   host.querySelector('[data-bc-date]')?.addEventListener('change',draw);host.querySelector('[data-bc-feature]')?.addEventListener('change',draw);host.querySelector('[data-bc-underlying]')?.addEventListener('change',draw);
   host.querySelector('[data-bc-window]')?.addEventListener('change',e=>{host.querySelector('[data-bc-correlation]').innerHTML=correlationOutput(p,e.target.value);});
+ }
+ function inspectLine(event) {
+  const svg=event.target.closest?.('[data-bc-line]');
+  if(!svg)return;
+  const dots=Array.from(svg.querySelectorAll('.bc-line-point'));
+  if(!dots.length)return;
+  let index=Number(svg.dataset.selected ?? dots.length-1);
+  if(event.type==='keydown'){
+   if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+   event.preventDefault();
+   index=event.key==='Home'?0:event.key==='End'?dots.length-1:Math.max(0,Math.min(dots.length-1,index+(event.key==='ArrowLeft'?-1:1)));
+  } else {
+   const plot=svg.querySelector('[data-bc-plot]'),matrix=plot?.getScreenCTM();
+   if(!matrix)return;
+   const point=svg.createSVGPoint();point.x=event.clientX;point.y=event.clientY;
+   const x=point.matrixTransform(matrix.inverse()).x;
+   index=dots.reduce((best,dot,i)=>Math.abs(dot.cx.baseVal.value-x)<Math.abs(dots[best].cx.baseVal.value-x)?i:best,0);
+  }
+  svg.dataset.selected=String(index);
+  svg.querySelector('.bc-selected-point')?.classList.remove('bc-selected-point');
+  dots[index].classList.add('bc-selected-point');
+  svg.nextElementSibling.textContent=dots[index].querySelector('title').textContent;
+ }
+ if(root.document?.addEventListener){
+  for(const type of ['pointerdown','keydown'])root.document.addEventListener(type,inspectLine);
+  root.document.addEventListener('pointermove',event=>{if(event.pointerType==='mouse')inspectLine(event);});
  }
  const api={withAssetVersions,portfolioRows,portfolioChart,portfolioTable,enhancePortfolioAssets,load,assetPanel,bondPanel,bondOutput,correlationPanel,correlationOutput,fundPanel,reportDates,fieldTable,featurePair,formatField,line,pct,bind};root.BondComplete=api;
  if(typeof module!=='undefined')module.exports=api;

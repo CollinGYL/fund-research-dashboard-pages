@@ -107,3 +107,54 @@
   body.workbench.warm-workbench.desktop-detail > footer::before {content:"";position:absolute;top:0;left:35px;right:35px;border-top:1px solid #e3dfd8;}
   body.workbench.warm-workbench.desktop-detail > footer > p {margin:0;}
 }
+
+body.desktop-detail details:not([open]) > summary > .table-more-open,
+body.desktop-detail details[open] > summary > .table-more-closed,
+body.desktop-detail .annual-history[open] + .annual-recent { display:none; }
+
+body.desktop-detail .annual-history > summary {
+  cursor:pointer;
+  color:#704b37;
+  padding:6px 0;
+  width:fit-content;
+}
+body.workbench.desktop-detail .annual-recent svg { max-width:500px; min-width:0; margin:auto; }
+body.workbench.desktop-detail .warm-annual svg .warm-bar-label { font-size:11px; font-variant-numeric:tabular-nums; }
+body.workbench.warm-workbench.desktop-detail .nav-chart-wrap svg[data-fluid-mini] {
+  display:block; width:100%; min-width:0; max-width:none; height:250px;
+}
+body.desktop-detail .mini-date-labels { pointer-events:none; }
+body.desktop-detail .bc-line-panel { min-width:0; }
+body.workbench.desktop-detail .bc-line-panel > svg.bc-line,
+body.workbench.desktop-detail svg.bap-chart { display:block; width:100%; min-width:0; height:180px; margin:8px 0 0; }
+body.desktop-detail .bc-line-reading { display:block; font-size:12px; line-height:1.6; color:#514940; }
+body.desktop-detail .bc-selected-point { fill:#995820; stroke:#382e23; stroke-width:2; }
+body.desktop-detail .research-chart [data-overview-performance] { text-decoration:underline; text-underline-offset:2px; }
+
+@media(max-width:760px) {
+  body.workbench.warm-workbench.desktop-detail .mini-date-labels > text:not(:first-child):not(:last-child):not(.mini-date-mid) { display:none; }
+  body.workbench.warm-workbench.desktop-detail .mini-line-chart[data-fluid-mini] .chart-axis-label,
+  body.workbench.warm-workbench.desktop-detail svg.bc-line > text,
+  body.workbench.warm-workbench.desktop-detail svg.bap-chart > text { font-size:12px; fill:#514940; }
+  body.workbench.warm-workbench.desktop-detail .fund-page-hero { padding-bottom:9px; }
+  body.workbench.warm-workbench.desktop-detail .hero-facts { margin-top:8px; gap:8px 16px; }
+  body.workbench.warm-workbench.desktop-detail .fund-tab-nav.all-functions { margin-bottom:6px; }
+  body.workbench.warm-workbench.desktop-detail [data-panel="overview"] .research-conclusion { padding:5px 0; }
+  body.workbench.warm-workbench.desktop-detail [data-panel="overview"] .research-decision-metrics { padding:6px 0; row-gap:8px; }
+  body.workbench.warm-workbench.desktop-detail [data-panel="overview"] .research-metric > strong { margin:3px 0; }
+  body.workbench.warm-workbench.desktop-detail [data-panel="overview"] .research-chart .subpanel-heading { margin-bottom:6px; }
+}
+body.desktop-detail .overview-date-options { margin:8px 0 4px; }
+body.desktop-detail .overview-date-options > summary { color:#514940; cursor:pointer; width:fit-content; padding:5px 0; }
+@media(max-width:760px) {
+  body.workbench.warm-workbench.desktop-detail [data-panel="overview"] :is(.fund-research-overview,.cb-research-overview) {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 0;
+  }
+  body.workbench.warm-workbench.desktop-detail [data-panel="overview"] :is(.research-decision-metrics,.research-overview-grid) { display:contents; }
+  body.workbench.warm-workbench.desktop-detail [data-panel="overview"] :is(.research-conclusion,.research-chart,.research-changes,.research-risk,.fund-research-overview > p,.cb-research-overview > p) { grid-column:1/-1; min-width:0; }
+  body.workbench.warm-workbench.desktop-detail [data-panel="overview"] .research-metric:nth-child(-n+2) { order:1; }
+  body.workbench.warm-workbench.desktop-detail [data-panel="overview"] .research-chart { order:2; }
+  body.workbench.warm-workbench.desktop-detail [data-panel="overview"] .research-metric:nth-child(n+3) { order:3; }
+  body.workbench.warm-workbench.desktop-detail [data-panel="overview"] .research-changes { order:4; }
+  body.workbench.warm-workbench.desktop-detail [data-panel="overview"] .research-risk { order:5; }
+}

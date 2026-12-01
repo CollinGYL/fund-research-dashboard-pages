@@ -80,18 +80,25 @@
       return {year,value:stats?.cumulative ?? null,partial:!prior || year===nav.at(-1).date.slice(0,4),start:series[0]?.date,end:series.at(-1)?.date};
     });
   }
-  function annualChart(nav) {
-    const years=annual(nav);if (!years.length) return '<p class="empty-copy">暂无年度净值。</p>';
-    const w=Math.max(560,years.length*58),h=220,m={l:48,r:18,t:30,b:36};
+  function annualBars(years, compact) {
+    const w=compact?320:Math.max(560,years.length*58),h=200,m={l:37,r:7,t:26,b:34};
     const values=years.map(x=>x.value).filter(finite),lo=Math.min(0,...values),hi=Math.max(.01,...values),pad=(hi-lo)*.16,min=lo-pad,max=hi+pad;
     const y=v=>m.t+(max-v)/(max-min)*(h-m.t-m.b),step=(w-m.l-m.r)/years.length;
     const ticks=[0,hi,...(lo<0?[lo]:[])];
     const barLabel=value=>FundResearch.percent(value,2,true);
-    return `<div class="warm-annual-scroll"><svg viewBox="0 0 ${w} ${h}" role="img" aria-label="年度收益率柱状图" style="min-width:${Math.min(w,1050)}px">${ticks.map(v=>`<line x1="${m.l}" x2="${w-m.r}" y1="${y(v)}" y2="${y(v)}" class="chart-grid-line"/><text x="${m.l-7}" y="${y(v)+4}" text-anchor="end" class="chart-axis-label">${FundResearch.percent(v,0,false,{preserveSmall:true})}</text>`).join('')}${years.map((a,i)=>{
+    return `<div class="warm-annual-scroll${compact?' annual-recent':''}"><svg viewBox="0 0 ${w} ${h}" role="img" aria-label="年度收益率柱状图" ${compact?'':'style="min-width:'+w+'px"'}>${ticks.map(v=>`<line x1="${m.l}" x2="${w-m.r}" y1="${y(v)}" y2="${y(v)}" class="chart-grid-line"/><text x="${m.l-7}" y="${y(v)+4}" text-anchor="end" class="chart-axis-label">${FundResearch.percent(v,0,false,{preserveSmall:true})}</text>`).join('')}${years.map((a,i)=>{
       const x=m.l+step*(i+.5),v=a.value;if (!finite(v)) return '';
-      return `<g tabindex="0" aria-label="${a.year}年 ${barLabel(v)}，${a.start}至${a.end}"><title>${a.year}：${barLabel(v)}\n${a.start} — ${a.end}</title><rect x="${x-step*.28}" y="${Math.min(y(v),y(0))}" width="${step*.56}" height="${Math.max(1,Math.abs(y(v)-y(0)))}" fill="${v>=0?'#B01625':'#347466'}"/><text x="${x}" y="${v>=0?y(v)-7:y(v)+15}" text-anchor="middle" class="warm-bar-label">${barLabel(v)}</text><text x="${x}" y="${h-12}" text-anchor="middle" class="chart-axis-label">${a.year}${a.partial?'*':''}</text></g>`;
-    }).join('')}</svg></div><p class="method-note">* 首年按可得净值统计；最新年度截至 ${esc(nav.at(-1)?.date)}。</p>`;
+      const period=[a.start,a.end].filter(Boolean).join(' 至 ');
+      return `<g tabindex="0" aria-label="${a.year}年 ${barLabel(v)}${period?'，'+esc(period):''}"><title>${a.year}：${barLabel(v)}\n${esc(period)}</title><rect x="${x-step*.28}" y="${Math.min(y(v),y(0))}" width="${step*.56}" height="${Math.max(1,Math.abs(y(v)-y(0)))}" fill="${v>=0?'#B01625':'#347466'}"/><text x="${x}" y="${v>=0?y(v)-7:y(v)+15}" text-anchor="middle" class="warm-bar-label">${barLabel(v)}</text><text x="${x}" y="${h-12}" text-anchor="middle" class="chart-axis-label">${a.year}${a.partial?'*':''}</text></g>`;
+    }).join('')}</svg></div>`;
   }
+  function annualSeriesChart(years, endDate) {
+    if (!years.length) return '<p class="empty-copy">暂无年度净值。</p>';
+    const recent=annualBars(years.slice(-5), true);
+    const history=years.length>5 ? `<details class="annual-history"><summary><span class="table-more-closed">完整历史（${years.length}年）</span><span class="table-more-open">收起完整历史</span></summary>${annualBars(years,false)}</details>` : '';
+    return `<div class="annual-views">${history}${recent}</div><p class="method-note">* 首年从首个可得净值日起计算，最新年度截至 ${esc(endDate || '可得净值末日')}。</p>`;
+  }
+  function annualChart(nav) { return annualSeriesChart(annual(nav),nav.at(-1)?.date); }
   function peer(fund, nav) {
     const c=context(fund),last=nav.at(-1)?.date;
     if (!FundLifecycle.currentEligible(fund)) return '<p class="empty-copy">该组合已退出当前基金池，保留历史净值与年度表现。</p>';
@@ -118,14 +125,19 @@
     if(currentButtons&&presets){while(currentButtons.firstChild)presets.appendChild(currentButtons.firstChild);currentButtons.remove();}
     const rs=ranges(fund,nav);
     const metricDraw=(p,label)=>{if(metrics)metrics.innerHTML=renderPerformanceMetricCards('custom',p,false);if(note)note.textContent=`${label} · ${p[0]?.date || '—'} — ${p.at(-1)?.date || '—'} · ${p.length}个净值日`;};
-    const draw=(selected,label)=>{
-      const chartMap=new Map(points.map(p=>[p.date,p]));
-      const display=nav.map(p=>({...p,benchmark:chartMap.get(p.date)?.benchmark ?? null}));
+    const chartMap=new Map(points.map(p=>[p.date,p]));
+    const display=nav.map(p=>({...p,benchmark:chartMap.get(p.date)?.benchmark ?? null}));
+    const draw=(selected,label,reuseShell=false)=>{
       const range=selected.length?{start:selected[0].date,end:selected.at(-1).date}:null;
-      output.innerHTML=selected.length>=2?renderZoomableNavChart(display,fund.name,benchmarkName,{range}):'<p class="empty-copy">所选区间净值不足。</p>';
+      if(!reuseShell || !output.querySelector('.nav-zoom-shell'))output.innerHTML=selected.length>=2?renderZoomableNavChart(display,fund.name,benchmarkName,{range,deferPlot:true}):'<p class="empty-copy">所选区间净值不足。</p>';
       metricDraw(selected,label);
       let initial=true;
-      if(selected.length>=2)bindNavChartZoom(display,fund.name,benchmarkName,output,(start,end)=>{if(initial){initial=false;return;}metricDraw(nav.filter(p=>p.date>=start && p.date<=end),label);});
+      if(selected.length>=2)bindNavChartZoom(display,fund.name,benchmarkName,output,(start,end)=>{if(initial){initial=false;return;}
+        buttons.forEach(button=>button.classList.remove('active'));
+        if(select)select.value='';
+        document.querySelectorAll('[data-warm-tenure]').forEach(button=>button.setAttribute('aria-pressed','false'));
+        metricDraw(nav.filter(p=>p.date>=start && p.date<=end),'自选区间');
+      });
     };
     const windowInfo=months=>window.FundLifecycle?.windowValidity?.(nav[0]?.date,nav.at(-1)?.date,months,fund.inception_date);
     buttons.forEach(b=>{const months=Number(b.dataset.genericNavRange);if(!Number.isFinite(months)||months<=0)return;const validity=windowInfo(months);if(validity)b.textContent=validity.label;});
@@ -137,7 +149,11 @@
     }));
     select?.addEventListener('change',()=>{if(select.value==='')return;const r=rs[Number(select.value)];if(!r)return;buttons.forEach(b=>b.classList.remove('active'));document.querySelectorAll('[data-warm-tenure]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.warmTenure===select.value)));draw(nav.filter(p=>p.date>=r.s && p.date<=r.e),r.label);});
     document.querySelectorAll('[data-warm-tenure]').forEach(b=>b.addEventListener('click',()=>{if(!select)return;select.value=b.dataset.warmTenure;select.dispatchEvent(new Event('change',{bubbles:true}));}));
-    draw(nav,'可得历史');
+    const initialStart=output.querySelector('.nav-window-start')?.value;
+    const initialEnd=output.querySelector('.nav-window-end')?.value;
+    const custom=initialStart && initialEnd && (initialStart!==nav[0]?.date || initialEnd!==nav.at(-1)?.date);
+    if(custom)buttons.forEach(b=>b.classList.remove('active'));
+    draw(custom?nav.filter(p=>p.date>=initialStart && p.date<=initialEnd):nav,custom?'自选区间':'可得历史',true);
   }
-  window.WarmPerformance={load,loadContext,context,segments,ranges,controls,annual,annualChart,peer,summary,tenureTable,bind};
+  window.WarmPerformance={load,loadContext,context,segments,ranges,controls,annual,annualChart,annualSeriesChart,peer,summary,tenureTable,bind};
 })();

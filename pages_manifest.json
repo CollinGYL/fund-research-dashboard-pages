@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-01T15:52:30+08:00",
+  "generatedAt": "2026-12-01T19:17:36+08:00",
   "source": "dist/web_release/frontend",
   "dataOrigin": "https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com",
   "frontendFiles": {
     "app.js": {
-      "size": 134739,
-      "sha256": "700613baf7378bb152ccd7ecf28f41042b99b843c80c12ee83b09a6f6cf173a4"
+      "size": 135891,
+      "sha256": "3fe3092bfdfdb568c09cb725e338e623459118ff82d14f6dcc192cbb4dbeacd7"
     },
     "bond-cb-fusion.css": {
       "size": 3819,
@@ -17,12 +17,12 @@
       "sha256": "23aa58b75154db624c261ee9e58f17742ff0e31aee3f26c3d93a4360a499d2c7"
     },
     "bond-complete.css": {
-      "size": 5684,
-      "sha256": "a14f144caee77ff6d579b9e74f0b2789cf37862a61f57652af6359b673dd56c1"
+      "size": 407123,
+      "sha256": "b566d015e21cdb947fe9ec9cb21000b6b52fc553335873bb01f9387406478575"
     },
     "bond-complete.js": {
-      "size": 38526,
-      "sha256": "30c549b40eb44c34ba460ef65bfb6952f8a584733620fd7e23f45f50a044ca3b"
+      "size": 40388,
+      "sha256": "e76080a6757df8071ec2ccc8799ca9b1c789b441f1829672cc6780eef1cafc25"
     },
     "bond-visual-details.js": {
       "size": 18147,
@@ -89,8 +89,8 @@
       "sha256": "a2172fc39e7088fb242ade3cf2c4b0e5465f83a7021115a6c4163a14da569df3"
     },
     "bond-original-single.html": {
-      "size": 729791,
-      "sha256": "81c0da9b7b818acf4d4835bdf0088bf250de2099e1ba981c51ec4ea7cba64d21"
+      "size": 729776,
+      "sha256": "ab3a25a7ab902bd1af9d4a5f4736622aab02366b78f06b8f1e9a2db02869faa3"
     },
     "bond-research.html": {
       "size": 6254,
@@ -101,32 +101,32 @@
       "sha256": "4fbf1146b87de1aa033b1046f532d998018453c28ee4b4c63139633adde63577"
     },
     "compare.html": {
-      "size": 4993,
-      "sha256": "2616e1fd4759b603f30bfd06448869eae7bdae9bdddb0e32a6f2061a4d8c736d"
+      "size": 9036,
+      "sha256": "0d9a11d99d26230aa2806280330b4d853446093c20a0a12664ab9f0ba7a16e6c"
     },
     "compare.js": {
-      "size": 18960,
-      "sha256": "267b14a88b5cc733c38f6fae666f1499f4ba1bae45f558b3cab48e63f60e072b"
+      "size": 21640,
+      "sha256": "0f130541b7a86c671defd927e8170460afd8a6728f9fb75f67c5b5d0e2b85c35"
     },
     "demo-theme.css": {
       "size": 8708,
       "sha256": "6d2c2429f46547bbb1899456afde5d782e7a7fa4030646ce312ca746237ef416"
     },
     "desktop-detail.css": {
-      "size": 4510,
-      "sha256": "efe646dce1de61265d00fe2377ce5dc05b74e12a98ef21fa0a9df9beb2c4f667"
+      "size": 8370,
+      "sha256": "790cb6cae7959e5a992658eb35f5ef518bfa230c78d75c784c2c9a71b60257ed"
     },
     "desktop-detail.js": {
-      "size": 7472,
-      "sha256": "e411ae6613f96e6e81f4675c08cc7c1f98cfbfeeb97864dce1c05f7cbc8d9ae6"
+      "size": 8524,
+      "sha256": "ba8e1fdb43ff6c5b972a05a75fb3553c82752a491de004d130379468dfd4a16b"
     },
     "desktop-home.css": {
-      "size": 389897,
-      "sha256": "0330215d8481061e82d2cfbca9d71f2773c638b59fd2d8a58d854b234a2f63cb"
+      "size": 390534,
+      "sha256": "ec8b9ec0a63613ea924b1945f058f36b933bc19857e8a1d025ac0e123d168348"
     },
     "desktop-home.js": {
-      "size": 355737,
-      "sha256": "054609f405020efd66da044c49f0dc9b8c3ba531e36e9320ca646ea77b066230"
+      "size": 360245,
+      "sha256": "48a4a92ef65253d604df1afd92a24499c170b0e15953243f7a8170c61a4ff439"
     },
     "desktop-nav.js": {
       "size": 11139,
@@ -141,20 +141,20 @@
       "sha256": "7e82ce935450ee05a15196237090c453af484e70eeadf083736e3425c20ea2fb"
     },
     "fund.html": {
-      "size": 5950,
-      "sha256": "00c2f3e8d21d655195a7d5e2c754e1f4e4f580818b9adaa11f57025facdc7df4"
+      "size": 5886,
+      "sha256": "44691bf5051587b23b0714dfc2e3609c18738d7ee654382df714cd6ecacd2312"
     },
     "fund.js": {
-      "size": 695881,
-      "sha256": "9f45a8eae8a3fcd7372e1d36c9a71cf5eca3f97fc811fbf5abf96c9bb4673722"
+      "size": 703671,
+      "sha256": "014e5d66b9c13ac6939ee43e947d80653e5e26fadb1a2e2ce65a9eb775caf632"
     },
     "index.html": {
-      "size": 13917,
-      "sha256": "45ef4dd581e2fb4114a8e79554812fb6efb06015279c3eaf1c517930679e1200"
+      "size": 411779,
+      "sha256": "d96aa6097624fd9c6904f55c17be68f857b5ea64e1041b83929f602efd4515da"
     },
     "industry-bars.js": {
-      "size": 7619,
-      "sha256": "8418878fcade6f684242fd2f9b588d9113db6d33af98a3fc827c66a4446e1ec1"
+      "size": 7632,
+      "sha256": "dd23753cb4fdcbb6778e0fb53b24e89aaee5d73b5aed3c8ebc9fc2edd6aba47c"
     },
     "integration-bootstrap.js": {
       "size": 5397,
@@ -169,16 +169,16 @@
       "sha256": "7caca2c1b4c0c4a42c3accbd43ceae235d99d5a4cffb1aef2266ff3305557d78"
     },
     "pure-bond-reference.js": {
-      "size": 135365,
-      "sha256": "e405c8f35444ba852c780e2dd591a97e7639e6a7b53f2d7b0a2ef12df1a757a9"
+      "size": 135731,
+      "sha256": "f05faea6f8dcaa6a0ddfa2c0055ffc8c61f199c62f1dd353e8d859e6c912bc9d"
     },
     "research-core.js": {
       "size": 38013,
       "sha256": "4d0bbc768f908e34f8582f6d5f3cb8cae7b487391cbd610fd52bae5f9604bf36"
     },
     "review-core.js": {
-      "size": 12964,
-      "sha256": "165301be626446ee27ec2d975cc949b637d2d2de4b65ba187a920da355381aa8"
+      "size": 13037,
+      "sha256": "173bfa689ddb0250a6c3d756effd08b9fe73731fe00a908223de015ee8d6ce47"
     },
     "review.css": {
       "size": 31508,
@@ -205,20 +205,20 @@
       "sha256": "1bee2976fd88163e3d988b6dc08cd201acc7ad82f8c31e86262ce992a11c761c"
     },
     "warm-performance.js": {
-      "size": 14848,
-      "sha256": "0f86403a4b81c4f699c4c9dcc3c80b1b724ab8b554a9b6bb1706730c5f92f5bb"
+      "size": 16245,
+      "sha256": "2736c0c0a1aa7f8f9891f98545f131454e324e27a8e4a7c945a5f3bc2598fcf3"
     },
     "warm-ui-repair.css": {
       "size": 9903,
       "sha256": "b79847a78436ee674750cc3989914b2d864d62f1734efb030e342594b4a5ef0a"
     },
     "category-market.js": {
-      "size": 47037,
-      "sha256": "cc7c4edcb980ef7df7b74a1ca0a6ecca9ae47c6f8c821f012c94a8c63705cb5d"
+      "size": 49888,
+      "sha256": "0483ba26ff40996dcdf9e22fb6e241e510025bc48c15d3a27bb79a60688c3e66"
     },
     "bond-advanced-pack.js": {
-      "size": 29349,
-      "sha256": "1959299b74c4f02704fe90bd75f12cebd1b64b636f1280d4ec153fcfdfb87b2d"
+      "size": 29592,
+      "sha256": "c39fbd700018ef34052668523856c542c4c091fcf8943acf727208216c1b8945"
     },
     "bond-advanced-pack.css": {
       "size": 6124,
@@ -280,9 +280,9 @@
     "desktop-home.js": 31,
     "desktop-nav.js": 3,
     "fund-lifecycle.js": 1,
-    "fund.html": 4,
+    "fund.html": 5,
     "fund.js": 22,
-    "index.html": 1,
+    "index.html": 2,
     "industry-bars.js": 1,
     "integration-bootstrap.js": 7,
     "profile-integration.js": 1,

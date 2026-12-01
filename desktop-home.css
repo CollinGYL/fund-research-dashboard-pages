@@ -3246,6 +3246,18 @@ body.desktop-home #home-market-research .market-coverage summary {cursor:pointer
 body.desktop-home #home-market-research>#bond-market-overview {padding:0;margin:0;}
 body.desktop-home #home-market-research .market-overview>[data-market-status] {display:none;}
 
+body.desktop-home:not([data-list-view]) #industry-bar-controls,
+body.desktop-home #samples #industry-bar-controls[hidden] {display:none;}
+@media(min-width:761px){
+  body.desktop-home #samples .table-scroll-hint:not(.has-table-overflow){display:none}
+  body.desktop-home #samples .fund-list-table :is(td,th):is([data-column-key="1y"],[data-column-key="risk1y"],[data-column-key="size"]){
+    text-align:right;font-variant-numeric:tabular-nums;
+  }
+  body.desktop-home #samples .fund-list-table th:is([data-column-key="1y"],[data-column-key="risk1y"],[data-column-key="size"]) button{
+    text-align:right;justify-content:flex-end;
+  }
+}
+
 
 /* The same paper/ink palette covers the newly integrated specialist views. */
 body.workbench.warm-workbench .fusion-date-strip,

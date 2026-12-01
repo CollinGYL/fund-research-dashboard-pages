@@ -1069,9 +1069,10 @@ function renderZoomableNavChart(points, fundName, benchmarkName, options = {}) {
   let end=options.range?points.findLastIndex(p=>p.date<=options.range.end):lastIndex;
   if(start<0||end<=start){start=0;end=lastIndex;}
   const selected=points.slice(start,end+1),offset=Number(options.axisOffset)||0;
+  const dateControls=`<div class="performance-date-range"><label>起始<input type="date" class="nav-window-start" aria-label="净值区间起始日期" min="${points[0].date}" max="${points.at(-1).date}" value="${points[start].date}"></label><span>—</span><label>结束<input type="date" class="nav-window-end" aria-label="净值区间结束日期" min="${points[0].date}" max="${points.at(-1).date}" value="${points[end].date}"></label><button type="button" class="nav-zoom-reset">全部区间</button></div>`;
   return `<div class="nav-zoom-shell unified-performance-chart" data-axis-offset="${offset}">
-    <div class="performance-date-range"><label>起始<input type="date" class="nav-window-start" aria-label="净值区间起始日期" min="${points[0].date}" max="${points.at(-1).date}" value="${points[start].date}"></label><span>—</span><label>结束<input type="date" class="nav-window-end" aria-label="净值区间结束日期" min="${points[0].date}" max="${points.at(-1).date}" value="${points[end].date}"></label><button type="button" class="nav-zoom-reset">全部区间</button></div>
-    <div class="nav-zoom-plot">${renderNavChart(rebaseNavPoints(selected),fundName,benchmarkName,undefined,{axisOffset:offset})}</div>
+    ${options.compactDates?'':dateControls}
+    <div class="nav-zoom-plot">${options.deferPlot?'':renderNavChart(rebaseNavPoints(selected),fundName,benchmarkName,undefined,{axisOffset:offset})}</div>
     ${performanceSliderTicks(points)}
     <div class="dual-range-control nav-dual-range" style="--range-start:${start/lastIndex*100}%;--range-end:${end/lastIndex*100}%" aria-label="净值图缩放区间">
       <div class="dual-range-track"><span></span></div>
@@ -1079,6 +1080,7 @@ function renderZoomableNavChart(points, fundName, benchmarkName, options = {}) {
       <input class="nav-zoom-end dual-range-end" type="range" min="0" max="${lastIndex}" value="${end}" step="1" aria-label="净值图结束日期">
       <div class="dual-range-labels"><span class="nav-zoom-start-date">${points[start].date}</span><small>拖动横条中段可平移，拖动两端可缩放</small><span class="nav-zoom-end-date">${points[end].date}</span></div>
     </div>
+    ${options.compactDates?`<details class="overview-date-options"><summary>自选起止日期</summary>${dateControls}</details>`:''}
   </div>`;
 }
 
@@ -1463,11 +1465,16 @@ function renderMiniLineChart(series, lines, ariaLabel, timeAxis = false, navDisp
     const target=times[0]+(times.at(-1)-times[0])*i/6;
     return times.reduce((best,value,index)=>Math.abs(value-target)<Math.abs(times[best]-target)?index:best,0);
   }))] : chartTickIndexes(series.length, 7);
+  // Keep axis labels at CSS-pixel size while the data layer follows its container.
+  const scalable = !navDisplay;
+  const plotWidth = width - margin.left - margin.right;
+  const inner = `x="${margin.left}" width="calc(100% - ${margin.left + margin.right}px)" height="${height}"`;
   const formats = lines.map((line) => line.format || "percent");
   return `
     <div class="mini-chart-legend">${lines.map((line) => `<span style="--line-color:${line.color}">${escapeHTML(line.label)}</span>`).join("")}</div>
-    <div class="nav-chart-wrap mini-line-chart-wrap"><svg class="nav-chart mini-line-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHTML(ariaLabel)}" data-nav-display="${navDisplay}" data-min="${min}" data-max="${max}" data-labels="${escapeHTML(lines.map((line) => line.label).join("|"))}" data-snap-lines="${lines.flatMap((line,index)=>line.snap?[index]:[]).join("|")}">
-      ${ticks.map((tick) => `<line x1="${margin.left}" y1="${y(tick)}" x2="${width - margin.right}" y2="${y(tick)}" class="chart-grid-line"/><text x="${margin.left - 9}" y="${y(tick) + 4}" class="chart-axis-label" text-anchor="end">${navDisplay ? (formats[0] === 'number' ? tick.toFixed(axis.digits) : navPercentLabel(tick, navPercentDigits(axis.step))) : miniLineValue(tick, formats[0])}</text>`).join("")}
+    <div class="nav-chart-wrap mini-line-chart-wrap"><svg class="nav-chart mini-line-chart" ${scalable ? `data-fluid-mini width="100%" height="${height}"` : `viewBox="0 0 ${width} ${height}"`} role="img" tabindex="0" aria-label="${escapeHTML(ariaLabel)}，左右方向键查看观察日" data-nav-display="${navDisplay}" data-min="${min}" data-max="${max}" data-labels="${escapeHTML(lines.map((line) => line.label).join("|"))}" data-snap-lines="${lines.flatMap((line,index)=>line.snap?[index]:[]).join("|")}">
+      ${scalable ? `<svg ${inner} viewBox="${margin.left} 0 ${plotWidth} ${height}" preserveAspectRatio="none" overflow="visible" data-mini-plot>` : ''}
+      ${ticks.map((tick) => `<line x1="${margin.left}" y1="${y(tick)}" x2="${width - margin.right}" y2="${y(tick)}" class="chart-grid-line"/>`).join("")}
       ${lines.map((line) => {
         const points=series.map((item,index)=>[index,isFiniteValue(item[line.key])?Number(item[line.key]):NaN]).filter(([,value])=>Number.isFinite(value));
         if (line.points) return points.map(([index,value])=>`<circle cx="${x(index).toFixed(1)}" cy="${y(value).toFixed(1)}" r="4" fill="${line.hollow?'white':line.color}" stroke="${line.color}" stroke-width="2"><title>${escapeHTML(series[index].report_date)} · ${escapeHTML(line.label)}：${miniLineValue(value,line.format)}</title></circle>`).join('');
@@ -1477,11 +1484,17 @@ function renderMiniLineChart(series, lines, ariaLabel, timeAxis = false, navDisp
         return segments.map(part=>`<polyline points="${part.map(([index,value])=>`${x(index).toFixed(1)},${y(value).toFixed(1)}`).join(' ')}" class="chart-line" style="stroke:${line.color};stroke-width:${line.width||2.5}"/>`).join('');
       }).join('')}
 
-      ${dateIndexes.map((index) => `<text x="${x(index)}" y="${height - 13}" class="chart-axis-label chart-axis-date" text-anchor="${index === 0 ? "start" : index === series.length - 1 ? "end" : "middle"}">${escapeHTML(series[index].report_date.slice(0, 7))}</text>`).join("")}
-      ${series.map((item, index) => `<g class="mini-line-data" data-date="${escapeHTML(item.report_date)}" data-values="${lines.map((line) => isFiniteValue(item[line.hoverKey]) ? Number(item[line.hoverKey]) : isFiniteValue(item[line.key]) ? Number(item[line.key]) : "NaN").join("|")}" data-note="${escapeHTML(item.hover_note || "")}" data-x="${x(index).toFixed(2)}"></g>`).join("")}
+      ${navDisplay ? `<metadata data-mini-samples>${JSON.stringify(series.map((item,index)=>[
+        item.report_date,Number(x(index).toFixed(2)),lines.map(line=>isFiniteValue(item[line.hoverKey])?Number(item[line.hoverKey]):isFiniteValue(item[line.key])?Number(item[line.key]):null),item.hover_note||''
+      ])).replace(/</g,'\\u003c').replace(/&/g,'\\u0026')}</metadata>` : series.map((item, index) => `<g class="mini-line-data" data-date="${escapeHTML(item.report_date)}" data-values="${lines.map((line) => isFiniteValue(item[line.hoverKey]) ? Number(item[line.hoverKey]) : isFiniteValue(item[line.key]) ? Number(item[line.key]) : "NaN").join("|")}" data-note="${escapeHTML(item.hover_note || "")}" data-x="${x(index).toFixed(2)}"></g>`).join("")}
       <line x1="${margin.left}" y1="${margin.top}" x2="${margin.left}" y2="${height - margin.bottom}" class="mini-line-crosshair" hidden/>
       ${lines.map((line) => `<circle r="4" class="mini-line-hover-dot" style="stroke:${line.color};${line.points&&!line.hollow?`fill:${line.color}`:""}" hidden/>`).join("")}
       <rect x="${margin.left}" y="${margin.top}" width="${width - margin.left - margin.right}" height="${height - margin.top - margin.bottom}" class="mini-line-hover-target"/>
+      ${scalable ? '</svg>' : ''}
+      ${ticks.map(tick => `<text x="${margin.left - 9}" y="${y(tick) + 4}" class="chart-axis-label" text-anchor="end">${navDisplay ? (formats[0] === 'number' ? tick.toFixed(axis.digits) : navPercentLabel(tick, navPercentDigits(axis.step))) : miniLineValue(tick, formats[0])}</text>`).join('')}
+      ${scalable ? `<svg ${inner} class="mini-date-labels">` : ''}
+      ${dateIndexes.map((index, i) => `<text x="${scalable ? 100*(x(index)-margin.left)/plotWidth+'%' : x(index)}" y="${height-13}" class="chart-axis-label chart-axis-date${i===Math.floor(dateIndexes.length/2)?' mini-date-mid':''}" text-anchor="${index===0?'start':index===series.length-1?'end':'middle'}">${escapeHTML(series[index].report_date.slice(0,7))}</text>`).join('')}
+      ${scalable ? '</svg>' : ''}
     </svg><div class="mini-line-hover-card" data-formats="${escapeHTML(formats.join("|"))}" hidden></div></div>`;
 }
 
@@ -1493,7 +1506,8 @@ function bindMiniLineCharts() {
     const crosshair = svg?.querySelector(".mini-line-crosshair");
     const dots = [...(svg?.querySelectorAll(".mini-line-hover-dot") || [])];
     const card = wrap.querySelector(".mini-line-hover-card");
-    const data = [...(svg?.querySelectorAll(".mini-line-data") || [])].map((item) => ({
+    const packed=svg?.querySelector('[data-mini-samples]')?.textContent;
+    const data = packed ? JSON.parse(packed).map(([date,x,values,note])=>({date,x,values:values.map(v=>v===null?NaN:v),note})) : [...(svg?.querySelectorAll(".mini-line-data") || [])].map((item) => ({
       date: item.dataset.date,
       values: item.dataset.values.split("|").map(Number),
       x: Number(item.dataset.x),
@@ -1516,16 +1530,9 @@ function bindMiniLineCharts() {
         else item.setAttribute("hidden", "");
       });
     };
-    const update = (event) => {
-      const bounds = svg.getBoundingClientRect();
-      let localX = (event.clientX - bounds.left) / bounds.width * width;
-      const matrix = svg.getScreenCTM?.();
-      if (matrix) {
-        const cursor = svg.createSVGPoint(); cursor.x = event.clientX; cursor.y = event.clientY;
-        try { localX = cursor.matrixTransform(matrix.inverse()).x; } catch { return; }
-      } else if (navDisplay) return;
-      const rawX = Math.min(width - margin.right, Math.max(margin.left, localX));
-      const point = miniLineHoverPoint(data, rawX, snapIndexes);
+    let selected=data.length-1;
+    const show = (point, matrix) => {
+      selected=data.indexOf(point);
       crosshair.setAttribute("x1", point.x);
       crosshair.setAttribute("x2", point.x);
       dots.forEach((dot, lineIndex) => {
@@ -1533,6 +1540,7 @@ function bindMiniLineCharts() {
         if(Number.isFinite(point.values[lineIndex]))dot.setAttribute("cy", y(point.values[lineIndex]));
       });
       card.innerHTML = `<strong>${escapeHTML(point.date)}</strong>${point.values.map((value, lineIndex) => `<span>${escapeHTML(labels[lineIndex] || `序列${lineIndex + 1}`)}：${miniLineValue(value, formats[lineIndex])}</span>`).join("")}${point.note?`<small>${escapeHTML(point.note)}</small>`:""}`;
+      setVisible(true);
       if (matrix) {
         const anchor = svg.createSVGPoint(); anchor.x = point.x; anchor.y = margin.top;
         const box = wrap.getBoundingClientRect();
@@ -1542,9 +1550,28 @@ function bindMiniLineCharts() {
           card.style.left = `${wrap.scrollLeft + Math.max(inset, Math.min(wrap.clientWidth - inset, px))}px`;
         }
       } else card.style.left = `${Math.min(Math.max(point.x / width * 100, 16), 84)}%`;
-      setVisible(true);
       dots.forEach((dot,i)=>{if(!Number.isFinite(point.values[i]))dot.setAttribute('hidden','');});
     };
+    const update = (event) => {
+      const bounds = svg.getBoundingClientRect();
+      let localX = (event.clientX - bounds.left) / bounds.width * width;
+      const matrix = (svg.querySelector("[data-mini-plot]") || svg).getScreenCTM?.();
+      if (matrix) {
+        const cursor = svg.createSVGPoint(); cursor.x = event.clientX; cursor.y = event.clientY;
+        try { localX = cursor.matrixTransform(matrix.inverse()).x; } catch { return; }
+      } else if (navDisplay) return;
+      const rawX = Math.min(width - margin.right, Math.max(margin.left, localX));
+      show(miniLineHoverPoint(data, rawX, snapIndexes, matrix?.a ? 6 / Math.abs(matrix.a) : 6),matrix);
+    };
+    svg.addEventListener?.('keydown',event=>{
+      if(event.key==='Escape'){ setVisible(false); return; }
+      if(!['Home','End','ArrowLeft','ArrowRight'].includes(event.key))return;
+      event.preventDefault();
+      const index=event.key==='Home'?0:event.key==='End'?data.length-1:Math.max(0,Math.min(data.length-1,selected+(event.key==='ArrowLeft'?-1:1)));
+      const matrix=(svg.querySelector('[data-mini-plot]') || svg).getScreenCTM?.();
+      show(data[index],matrix);
+    });
+    svg.addEventListener?.('blur',()=>setVisible(false));
     if (navDisplay) wrap.addEventListener("scroll", () => setVisible(false), { passive: true });
     target.addEventListener("pointermove", update);
     target.addEventListener("pointerdown", update);
@@ -3283,19 +3310,27 @@ function researchNavPreview(detail) {
   const source = genericFundNavPoints(detail);
   if (source.length < 2) return '<p class="empty-copy">净值历史不足。</p>';
   const points = FundResearch.range(source, FundResearch.monthStart(source.at(-1).date, 12));
-  return `<div class="overview-nav"><div class="period-switch" aria-label="概览净值区间">${[['3','近3月'],['6','近6月'],['12','近1年'],['all','全部']].map(([key,label])=>`<button data-overview-range="${key}" class="${key==='12'?'active':''}">${label}</button>`).join('')}</div><div data-overview-plot>${renderZoomableNavChart(points,'基金净值','基准')}</div></div>`;
+  return `<div class="overview-nav"><div class="period-switch" aria-label="概览净值区间">${[['3','近3月'],['6','近6月'],['12','近1年'],['all','全部']].map(([key,label])=>`<button data-overview-range="${key}" class="${key==='12'?'active':''}">${label}</button>`).join('')}</div><div data-overview-plot>${renderZoomableNavChart(points,'基金净值','基准',{compactDates:true,deferPlot:true})}</div></div>`;
 }
 function bindResearchOverview(detail) {
+  const overview=page.querySelector('[data-panel="overview"]');
+  overview?.addEventListener('click', event => {
+    if (!event.target.closest('[data-overview-performance]') || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const tab=page.querySelector('[data-tab="performance"],[data-tab="perf"]');
+    if (tab) { event.preventDefault(); tab.click(); tab.focus({preventScroll:true}); }
+  });
   const root=page.querySelector('.overview-nav');if(!root)return;
   const source=genericFundNavPoints(detail);if(source.length<2)return;
   const draw=key=>{
     const points=key==='all'?source:FundResearch.range(source,FundResearch.monthStart(source.at(-1).date,Number(key)));
-    const plot=root.querySelector('[data-overview-plot]');plot.innerHTML=renderZoomableNavChart(points,'基金净值','基准');
+    const plot=root.querySelector('[data-overview-plot]');plot.innerHTML=renderZoomableNavChart(points,'基金净值','基准',{compactDates:true,deferPlot:true});
     root.querySelectorAll('[data-overview-range]').forEach(button=>{button.classList.toggle('active',button.dataset.overviewRange===key);button.setAttribute('aria-pressed',String(button.dataset.overviewRange===key));});
     bindNavChartZoom(points,'基金净值','基准',plot);
   };
   root.querySelectorAll('[data-overview-range]').forEach(button=>button.addEventListener('click',()=>draw(button.dataset.overviewRange)));
-  draw('12');
+  root.querySelector('[data-overview-range="12"]')?.setAttribute('aria-pressed','true');
+  const initial=FundResearch.range(source, FundResearch.monthStart(source.at(-1).date,12));
+  bindNavChartZoom(initial,'基金净值','基准',root.querySelector('[data-overview-plot]'));
 }
 
 function renderResearchOverview(fund, detail, includeChart = true) {
@@ -3341,7 +3376,7 @@ function renderResearchOverview(fund, detail, includeChart = true) {
   else if (['hybrid-bond','convertible-bond'].includes(fund.category)) signals[0] = ['已披露股票与转债仓位', `股票 ${pct(a.stock_weight, 1)} / 转债 ${pct(a.convertible_bond_weight, 1)}`, `${a.report_date || '—'} · 较上期 股票${change(s?.stock_change)} / 转债${change(s?.convertible_bond_change)}`];
   const risks = [index && !isFiniteValue(relative.tracking_error) ? '跟踪指数行情未补齐，超额、跟踪误差和信息比率待计算。' : '', bond && lag ? `久期比最新资产配置滞后${lag}个季度，采用原报告日期展示。` : '', !recentStock && fund.category !== 'pure-bond' ? '股票披露与配置日期不齐，集中度使用各自披露日期。' : '', '持仓与画像来自公开披露，不是每日真实持仓；规模变化包含市场涨跌，不等于资金净流入。'].filter(Boolean);
   const conclusion = `${fund.subtype || fund.category_label || '基金'}；${isFiniteValue(returnValue) ? `近一年${index ? '超额' : ''}收益${pct(returnValue, 1, true)}` : '完整一年收益或基准数据尚不足'}。${s ? `目前${s.current_drawdown < -1e-8 ? `距可得净值历史高点回撤${pct(s.current_drawdown, 2, false, {preserveSmall:true})}` : '处于可得净值历史高点'}。` : detail.nav_scope?.requested ? '该历史截止日未生成概览摘要。' : '正在核对决策摘要。'}`;
-  const content = returnLink+`<div class="research-conclusion"><span>基金概览</span><p>${escapeHTML(conclusion)}</p></div><div class="research-freshness" aria-label="各项数据对应日期">${dates.map(([label, date]) => `<span>${label} <b>${escapeHTML(date || (s ? '缓存未记录' : detail.nav_scope?.requested ? '历史摘要未生成' : '摘要同步中'))}</b></span>`).join('')}</div><section class="research-decision-metrics">${tiles.join('')}</section><div class="research-overview-grid"><article class="subpanel research-chart"><div class="subpanel-heading"><h3>净值与回撤</h3><span>区间起点归一 · 悬停查看日期与回撤</span></div>${includeChart ? researchNavPreview(detail) : ""}<p class="method-note">曲线按区间起点归一；完整基准对比见“业绩与风险”。历史最大回撤 ${pct(historyStats?.maxDrawdown,2,false,{preserveSmall:true})}（${ddNote}）。近一年同类位置：${escapeHTML(rank)}。</p></article><article class="subpanel research-changes"><h3>最近发生了什么</h3>${signals.map(([title, text, note]) => `<div class="research-signal"><span>${title}</span><strong>${escapeHTML(text)}</strong><small>${escapeHTML(note)}</small></div>`).join('')}${s?.entry_names?.length ? `<p class="method-note">新增重仓：${escapeHTML(s.entry_names.join('、'))}${s.entry_count>s.entry_names.length?`等${s.entry_count}只`:''}。比较相邻两次完整披露名单，不代表实际买入。</p>` : ''}</article></div><details class="research-risk"><summary>数据日期与计算口径</summary><ul>${risks.map(t => `<li>${escapeHTML(t)}</li>`).join('')}</ul><p>同类位置：按内部基金类别、相同净值截止日、满一年净值历史的至少30个当前产品计算；并列取中秩。仅当前存续截面，不是历史回测。历史画像应在新披露后更新，模型识别须先冻结留档、再用新披露验真。</p></details>`;
+  const content = returnLink+`<div class="research-conclusion"><span>基金概览</span><p>${escapeHTML(conclusion)}</p></div><section class="research-decision-metrics">${tiles.join('')}</section><div class="research-overview-grid"><article class="subpanel research-chart"><div class="subpanel-heading"><h3>净值与回撤</h3><span>区间起点归一 · 悬停查看日期与回撤</span></div>${includeChart ? researchNavPreview(detail) : ""}<p class="method-note">曲线按区间起点归一；<a data-overview-performance href="${escapeHTML(detailRoute(fund.code,{tab:fund.category==='pure-bond'?'perf':'performance'}))}">到业绩表现查看基准对比</a>。历史最大回撤 ${pct(historyStats?.maxDrawdown,2,false,{preserveSmall:true})}（${ddNote}）。近一年同类位置：${escapeHTML(rank)}。</p></article><article class="subpanel research-changes"><h3>最近发生了什么</h3>${signals.map(([title, text, note]) => `<div class="research-signal"><span>${title}</span><strong>${escapeHTML(text)}</strong><small>${escapeHTML(note)}</small></div>`).join('')}${s?.entry_names?.length ? `<p class="method-note">新增重仓：${escapeHTML(s.entry_names.join('、'))}${s.entry_count>s.entry_names.length?`等${s.entry_count}只`:''}。比较相邻两次完整披露名单，不代表实际买入。</p>` : ''}</article></div><details class="research-risk"><summary>数据日期与计算口径</summary><div class="research-freshness" aria-label="各项数据对应日期">${dates.map(([label, date]) => `<span>${label} <b>${escapeHTML(date || (s ? '缓存未记录' : detail.nav_scope?.requested ? '历史摘要未生成' : '摘要同步中'))}</b></span>`).join('')}</div><ul>${risks.map(t => `<li>${escapeHTML(t)}</li>`).join('')}</ul><p>同类位置：按内部基金类别、相同净值截止日、满一年净值历史的至少30个当前产品计算；并列取中秩。仅当前存续截面，不是历史回测。历史画像应在新披露后更新，模型识别须先冻结留档、再用新披露验真。</p></details>`;
   if (convertible) return `<div class="cb-research-overview">${content}</div>`;
   if (['active-equity', 'pure-bond', 'hybrid-bond'].includes(fund.category)) return `<div class="fund-research-overview${bond ? '' : ' fund-research-overview-four'}">${content}</div>`;
   return content;
@@ -3360,8 +3395,10 @@ function refreshResearchOverviewSummary(overview, fund, detail) {
   }
 }
 
-function foldResearchHistory() {
-  page.querySelectorAll('table:not([data-history-checked])').forEach(table => {
+function foldResearchHistory(scope = page) {
+  const selector='table:not([data-history-checked])';
+  const tables=scope.matches?.(selector)?[scope]:scope.querySelectorAll(selector);
+  tables.forEach(table => {
     table.dataset.historyChecked = 'true';
     const rows = [...table.querySelectorAll('tbody tr')];
     const dated = rows.map(row => [row, row.cells[0]?.textContent.trim().match(/^(20\d{2})(?:年|\s|$)/)?.[1]]).filter(([, year]) => year);
@@ -3402,7 +3439,14 @@ function prepareResearchOverview(fund, detail) {
   });
   void refreshSummary();
   foldResearchHistory();
-  const observer = new MutationObserver(foldResearchHistory);
+  const observer = new MutationObserver(records => {
+    for(const record of records){
+      if(record.target.closest?.('svg,.mini-line-hover-card,.performance-hover-card'))continue;
+      for(const node of record.addedNodes){
+        if(node.nodeType===1 && node.namespaceURI!=='http://www.w3.org/2000/svg')foldResearchHistory(node);
+      }
+    }
+  });
   observer.observe(page.querySelector('.fund-tab-content'), {childList: true, subtree: true});
 }
 
@@ -5080,9 +5124,12 @@ function pureBondDisclosedHistoryPanel(fund, detail, kalmanDuration) {
   const state=detail?.fund?.duration_disclosure||fund.duration_disclosure||{};
   const missing=state.status==='report_without_numeric_sensitivity'?'已核对报告，本期未给出可计算的数值敏感性，不记为0。':state.status==='invalid_numeric_value'?'本期来源数值异常（超出0—30年检查范围），未用于图表，等待核查。':state.status==='source_value_missing'?'本期利率敏感性久期尚未取得；保留历史值，后续自动补查。':'';
   const points=[...series.values()].filter(r=>r.report_date>='2018-01-01').sort((a,b)=>a.report_date.localeCompare(b.report_date));
+  const estimate=points.findLast(row=>isFiniteValue(row.duration)), disclosure=points.findLast(row=>isFiniteValue(row.disclosed));
+  const latest=[estimate && `日频估计 ${num(estimate.duration,2)}年（${estimate.report_date}）`,disclosure && `最近披露 ${num(disclosure.disclosed,2)}年（${disclosure.report_date}）`].filter(Boolean);
   return `<section class="bond-disclosed-history"><div class="subpanel-heading"><div><h3>日频估计与半年报／年报久期</h3><span>图示自2018年起 · 披露日期按报告期末标注 · 单位：年</span></div></div>
     ${missing?`<p class="method-note">${escapeHTML(state.target_report_date||'')}：${missing}</p>`:''}
     ${points.length>=2?renderMiniLineChart(points,[{key:'duration',label:'日频估计',color:'#0a7c78',format:'years',hoverKey:'hover_duration',skipMissingFlag:'duration_report_only'},{key:'disclosed',label:'披露久期',color:'#c17729',format:'years',points:true,snap:true}],`${fund.name}日频估计与历史披露久期`,true):'<p class="empty-copy">可用久期点不足以绘图；已有披露见下表。</p>'}
+    ${latest.length?`<p class="duration-latest">${escapeHTML(latest.join(' · '))}</p>`:''}
     <p class="method-note">黄色实心点为报告披露久期。移至点附近可同时查看披露值和模型估计；非交易日报告期使用此前最多4天内的估计并注明日期。来源及能否用于误差统计见下表。</p>
     ${rows.length?`<details><summary>全部历史披露（${rows.length}期）</summary>${renderTable(['报告期','披露久期','来源','对照说明'],rows.reverse())}</details>`:'<p class="method-note">暂未取得可用的历史数值披露。</p>'}
   </section>`;
@@ -5237,7 +5284,7 @@ function bindPureBondResearchNavigation() {
       const target = document.querySelector(`[data-tab="${button.dataset.researchTab}"]`);
       if (!target) return;
       target.click();
-      document.querySelector(".fund-tab-nav")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      target.focus({preventScroll:true});
     });
   });
   document.querySelectorAll("[data-pure-bond-group-toggle]").forEach((button) => {
@@ -5610,9 +5657,8 @@ function navChartBenchmark(fund, detail) {
   return { ...benchmark, name: `${benchmark.name} · ${genericBenchmarkRole(fund)}`, role: 'research' };
 }
 
-function genericNavChartPoints(fund, detail, display = true) {
+function genericNavChartPoints(fund, detail, display = true, benchmark = display ? navChartBenchmark(fund, detail) : genericBenchmark(fund, detail)) {
   if (!detail?.nav?.length) return [];
-  const benchmark = display ? navChartBenchmark(fund, detail) : genericBenchmark(fund, detail);
   const benchmarkMap = new Map((benchmark.series || []).map(([date, value]) => [date, Number(value)]));
   const rows = detail.nav
     .filter(([, value]) => isFiniteValue(value) && Number(value) > 0)
@@ -5624,14 +5670,35 @@ function genericNavChartPoints(fund, detail, display = true) {
   return rows;
 }
 
-function genericPerformancePanel(fund, detail, brinson) {
+function startPerformancePreview(fund, nav, target, axisOffset=0) {
+  const timer=setTimeout(()=>{
+    if(target.isConnected===false || nav.length<2)return;
+    target.innerHTML=`<article class="subpanel" data-performance-preview><div class="subpanel-heading"><h3>净值走势与区间回撤</h3><span>基金净值截至 ${escapeHTML(nav.at(-1).date)}</span></div><p class="method-note" role="status">正在载入比较基准与同类排名。</p>${renderZoomableNavChart(nav,fund.name,'比较基准',{deferPlot:true,axisOffset})}</article>`;
+    bindNavChartZoom(nav,fund.name,'比较基准',target);
+  },180);
+  return ()=>{
+    clearTimeout(timer);
+    const preview=target.querySelector('[data-performance-preview]');
+    if(!preview)return {};
+    const start=preview.querySelector('.nav-window-start')?.value,end=preview.querySelector('.nav-window-end')?.value;
+    const initialRange=start && end && (start!==nav[0].date || end!==nav.at(-1).date)?{start,end}:null;
+    const focusControl=['nav-window-start','nav-window-end','nav-zoom-start','nav-zoom-end','nav-chart'].find(name=>
+      preview.contains(document.activeElement) && document.activeElement.classList.contains(name));
+    return {initialRange,focusControl};
+  };
+}
+
+function performanceChartInputs(fund, detail, nav = genericFundNavPoints(detail)) {
+  const benchmark=navChartBenchmark(fund,detail);
+  return {benchmark,nav,points:genericNavChartPoints(fund,detail,true,benchmark)};
+}
+
+function genericPerformancePanel(fund, detail, brinson, inputs = performanceChartInputs(fund,detail)) {
   const performance = fund.performance || {};
-  const navPoints = genericFundNavPoints(detail);
+  const {nav:navPoints, points:chartPoints, benchmark}=inputs;
   const horizonRows = genericRiskStatsRows(navPoints);
   const calendarRows = genericCalendarRiskRows(navPoints);
   const relative = fund.category === "index-enhanced";
-  const chartPoints = genericNavChartPoints(fund, detail);
-  const benchmark = navChartBenchmark(fund, detail);
   const relativeMetrics = window.INDEX_ENHANCED_METRICS?.funds?.[fund.code] || fund.relative_metrics || {};
   const relativeRows = Object.entries({ "1m": "近1月", "3m": "近3月", "6m": "近6月", "1y": "近1年", "3y": "近3年", "5y": "近5年", ytd: "今年以来" }).map(([key, label]) => [
     escapeHTML(label),
@@ -5640,9 +5707,9 @@ function genericPerformancePanel(fund, detail, brinson) {
     `<strong class="${Number(relativeMetrics.excess_returns?.[key]) < 0 ? "value-negative" : "value-positive"}">${pct(relativeMetrics.excess_returns?.[key], 2, true)}</strong>`,
     pct(relativeMetrics.excess_drawdowns?.[key], 2, false, {preserveSmall:true}),
   ]);
-  const excessPoints = genericNavChartPoints(fund, detail, false)
+  const excessPoints = relative ? genericNavChartPoints(fund, detail, false)
     .filter((point) => point.benchmark !== null && isFiniteValue(point.benchmark) && Number(point.benchmark) > 0)
-    .map((point) => ({ date: point.date, fund: point.fund / point.benchmark }));
+    .map((point) => ({ date: point.date, fund: point.fund / point.benchmark })) : [];
   const excessCalendarRows = genericCalendarRiskRows(excessPoints).map((row) => row.slice(0, 5));
   const activeMetrics = fund.category === "active-equity" ? activeEquityPerformance(detail) : null;
   const managerStart = brinson?.summary?.manager_start || researchManagerStart(fund, detail);
@@ -5653,7 +5720,7 @@ function genericPerformancePanel(fund, detail, brinson) {
     ${WarmPerformance.controls(fund, navPoints)}
     <p id="warm-range-note" class="warm-range-note" aria-live="polite"></p>
     <div class="research-metric-grid metric-six" id="generic-performance-range-metrics" aria-live="polite">${renderPerformanceMetricCards("all", navPoints)}</div>
-    <div id="generic-nav-chart-output">${chartPoints.length ? renderZoomableNavChart(chartPoints, fund.name, benchmark.name) : '<p class="empty-copy">比较基准序列不足，暂显示下方收益回撤表。</p>'}</div><details class="warm-method"><summary>基准与图表口径</summary><p>合同基准：${escapeHTML(contractBenchmark)}。${benchmark.role === "contract" ? "已核验合同基准行情。" : "暂缺可靠合同基准行情；图中为研究参照，不能代表合同基准。"}图中比较：${escapeHTML(benchmark.name)}。基金从所选区间首日归一，基准从区间首个有效日归一；如首日基准缺失，图上标明起点不同，不作同起点收益比较。基准线截至自身最新日期，缺失日断线。下图显示基金自区间起点的回撤，两图共用日期。</p></details></article>
+    <div id="generic-nav-chart-output">${chartPoints.length ? renderZoomableNavChart(chartPoints, fund.name, benchmark.name, {deferPlot:true,range:inputs.initialRange}) : '<p class="empty-copy">比较基准序列不足，暂显示下方收益回撤表。</p>'}</div><details class="warm-method"><summary>基准与图表口径</summary><p>合同基准：${escapeHTML(contractBenchmark)}。${benchmark.role === "contract" ? "已核验合同基准行情。" : "暂缺可靠合同基准行情；图中为研究参照，不能代表合同基准。"}图中比较：${escapeHTML(benchmark.name)}。基金从所选区间首日归一，基准从区间首个有效日归一；如首日基准缺失，图上标明起点不同，不作同起点收益比较。基准线截至自身最新日期，缺失日断线。下图显示基金自区间起点的回撤，两图共用日期。</p></details></article>
     ${WarmPerformance.summary(fund, navPoints, calendarRows)}
     <article class="subpanel performance-table-panel"><div class="subpanel-heading"><div><p class="eyebrow">04 / PERIOD RETURNS</p><h3>阶段表现</h3></div><span>累计收益 · 波动 · 回撤</span></div>${horizonRows.length ? renderTable(["阶段", "累计收益", "年化收益", "年化波动", "最大回撤", "Sharpe", "Calmar"], horizonRows) : '<p class="empty-copy">净值历史不足。</p>'}</article>
     ${WarmPerformance.tenureTable(fund, navPoints)}
@@ -6720,10 +6787,8 @@ function genericTabLoadingPanel(label) {
   return `<div class="panel-intro"><div><p class="eyebrow">ON-DEMAND DATA</p><h2>${escapeHTML(label)}</h2></div><p>切换到本页签后加载对应数据，减少详情页首次打开时间。</p></div><article class="subpanel"><p class="empty-copy">等待按需加载。</p></article>`;
 }
 
-function bindGenericPerformancePanel(fund, detail) {
-  const chartPoints = genericNavChartPoints(fund, detail);
-  const benchmark = navChartBenchmark(fund, detail);
-  WarmPerformance.bind(chartPoints, fund, benchmark.name, genericFundNavPoints(detail));
+function bindGenericPerformancePanel(fund, detail, inputs = performanceChartInputs(fund,detail)) {
+  WarmPerformance.bind(inputs.points, fund, inputs.benchmark.name, inputs.nav);
   if (["pure-bond", "hybrid-bond"].includes(fund.category)) bindPureBondIndexComparison(fund, detail);
   if (fund.category === "hybrid-bond") bindFundBenchmarkRetry(fund, detail);
 }
@@ -6791,14 +6856,26 @@ function createGenericTabLoader(fund, detail) {
       return;
     }
     if (id === "performance") {
-      const supplemental = window.FundBenchmarks?.prepare(fund, loadDataScript, DASHBOARD_DATA_VERSION);
-      try { await WarmPerformance.load(fund.code); } catch(error) { fund.warm_context_error=error.message; }
-      await supplemental;
-      // Load same-code current references even when the detail embeds an older copy.
-      await commonBenchmarks().catch(() => null);
-      target.innerHTML = genericPerformancePanel(fund, detail, null);
-      bindGenericPerformancePanel(fund, detail);
-      if (!detail?.benchmark?.length) void loadGenericPerformanceBenchmark(fund, detail);
+      const nav=genericFundNavPoints(detail);
+      // Most cached resources arrive together. When they do not, immediately make
+      // the fund's existing NAV usable independently of ranks or other series.
+      const finishPreview=startPerformancePreview(fund,nav,target);
+      let state;
+      let commonReady;
+      try {
+        [commonReady]=await Promise.all([
+          commonBenchmarks().then(()=>true,()=>false),
+          WarmPerformance.load(fund.code).catch(error=>{fund.warm_context_error=error.message;}),
+          window.FundBenchmarks?.prepare(fund,loadDataScript,DASHBOARD_DATA_VERSION)
+        ]);
+      } finally {state=finishPreview();}
+      if(target.isConnected===false)return;
+      const inputs={...performanceChartInputs(fund,detail,nav),initialRange:state.initialRange};
+      const focusControl=state.focusControl;
+      target.innerHTML=genericPerformancePanel(fund,detail,null,inputs);
+      bindGenericPerformancePanel(fund,detail,inputs);
+      if(focusControl)target.querySelector('#generic-nav-chart-output .'+focusControl)?.focus({preventScroll:true});
+      if(!commonReady && !detail?.benchmark?.length)void loadGenericPerformanceBenchmark(fund,detail);
       return;
     }
     if (id === "simulation") {
@@ -7201,6 +7278,7 @@ function refreshPureBondReferenceData(reference, fund, detail, currentDuration) 
         vol: points.length>=3 ? stats?.volatility ?? null : null,
         sharpe: stats?.volatility > 0 ? (stats.annualizedReturn - 0.015) / stats.volatility : null,
         calmar: stats?.calmar ?? null,
+        start: points[0]?.date || null,
         end: points.at(-1)?.date || null,
         partial: !points.some(p => p.date < `${year}-01-01`),
         n: points.length,
@@ -7489,17 +7567,24 @@ function createPureBondTabLoader(fund, detail) {
       else if (id === "bond") await bondStructure(target);
       else if (id === "documents") target.innerHTML = genericDocumentsPanel(fund, await loadGenericDocuments(fund.code));
       else {
-        const reference = await bundle();
-        if (id === 'perf') await Promise.all([
-          WarmPerformance.load(fund.code).catch(error => { fund.warm_context_error=error.message; }),
-          loadPureBondComparisonBenchmarks(),
-        ]).then(() => {
-          alignPureBondAnnualRanks(reference, detail, window.FUND_LIFECYCLE_RANKS, fund.code);
-        });
+        let reference, previewState;
+        if(id==='perf'){
+          const nav=genericFundNavPoints(detail),finishPreview=startPerformancePreview(fund,nav,target,1);
+          try{
+            [reference]=await Promise.all([
+              bundle(),WarmPerformance.load(fund.code).catch(error=>{fund.warm_context_error=error.message;}),loadPureBondComparisonBenchmarks()
+            ]);
+          }finally{previewState=finishPreview();}
+          alignPureBondAnnualRanks(reference,detail,window.FUND_LIFECYCLE_RANKS,fund.code);
+        }else reference=await bundle();
         if (!target.isConnected) return;
         const render = {perf:window.__PB.renderPerf, corr:window.__PB.renderCorr, campisi:window.__PB.renderCampisi}[id];
         if (!render) return;
-        target.innerHTML = `<div class="pb-scope">${render(reference)}</div>`;
+        target.innerHTML = `<div class="pb-scope">${id==='perf'?render(reference,previewState.initialRange):render(reference)}</div>`;
+        if(previewState?.focusControl)setTimeout(()=>{
+          if(target.isConnected && !target.hidden && document.activeElement===document.body)
+            target.querySelector('#navPerfWrap .'+previewState.focusControl)?.focus({preventScroll:true});
+        },0);
         if (id === "alloc") window.__PB.ensureDurKF(reference.code, () => {
           if (target.isConnected) window.__PB.refreshDurKF();
         });
@@ -7509,7 +7594,14 @@ function createPureBondTabLoader(fund, detail) {
       }
       loadedTabs.add(id);
     } catch (error) {
-      target.innerHTML = `<p class="simulation-warning" role="alert">本页分析未能加载：${escapeHTML(error.message)}。研究概览和公告仍可查看。</p><button type="button" class="button" data-tab-data-retry>重新加载本页分析</button>`;
+      const preview=target.querySelector('[data-performance-preview]');
+      const errorMessage = `<p class="simulation-warning" role="alert">本页分析未能加载：${escapeHTML(error.message)}。研究概览和公告仍可查看。</p><button type="button" class="button" data-tab-data-retry>重新加载本页分析</button>`;
+      if(preview){
+        preview.querySelector('[role="status"]')?.remove();
+        target.querySelector('[data-tab-data-retry]')?.previousElementSibling?.remove();
+        target.querySelector('[data-tab-data-retry]')?.remove();
+        target.insertAdjacentHTML('beforeend',errorMessage);
+      }else target.innerHTML=errorMessage;
       target.querySelector('[data-tab-data-retry]')?.addEventListener('click', () => loadTab(id));
     } finally {
       delete target.dataset.loading;
@@ -7637,9 +7729,17 @@ function loadGenericPerformanceBenchmark(fund, detail) {
   const promise = loadDashboardAsset("common_benchmarks.js").then(() => {
     if (!current()) return false;
     const range = target.querySelector('[data-generic-nav-range].active')?.dataset.genericNavRange;
-    target.innerHTML = genericPerformancePanel(fund, detail, null);
-    bindGenericPerformancePanel(fund, detail);
-    if (range && range !== 'all') target.querySelector(`[data-generic-nav-range="${range}"]`)?.click();
+    const start=target.querySelector('#generic-nav-chart-output .nav-window-start')?.value;
+    const end=target.querySelector('#generic-nav-chart-output .nav-window-end')?.value;
+    const tenure=target.querySelector('[data-warm-tenure][aria-pressed="true"]')?.dataset.warmTenure;
+    const focusControl=['nav-window-start','nav-window-end','nav-zoom-start','nav-zoom-end','nav-chart'].find(name=>
+      document.activeElement?.matches?.('#generic-nav-chart-output .'+name));
+    const inputs=!range && tenure==null && start && end ? {...performanceChartInputs(fund,detail),initialRange:{start,end}} : undefined;
+    target.innerHTML = genericPerformancePanel(fund, detail, null,inputs);
+    bindGenericPerformancePanel(fund, detail,inputs);
+    if(tenure!=null)target.querySelector(`[data-warm-tenure="${tenure}"]`)?.click();
+    else if (range && range !== 'all') target.querySelector(`[data-generic-nav-range="${range}"]`)?.click();
+    if(focusControl)target.querySelector('#generic-nav-chart-output .'+focusControl)?.focus({preventScroll:true});
     return true;
   }).catch((error) => {
     if (!current()) return false;

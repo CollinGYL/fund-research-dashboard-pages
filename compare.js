@@ -3,9 +3,20 @@
  const $=s=>document.querySelector(s),esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const codes=$('#compare-codes'),output=$('#comparison-result'),status=$('#compare-status'),colors=['#436477','#966120','#755381','#347466'];
  const cache=new Map();let current=[],requestVersion=0,selectedCodes=[],selectedMode='current';
+ const settings=$('#compare-settings'),edit=$('#compare-edit');
+ let correlationObserver;
+ function showSettings(show,moveFocus=false){
+  settings.hidden=!show;edit.setAttribute('aria-expanded',String(show));
+  edit.textContent=show?'收起设置':'调整比较';
+  if(moveFocus)(show?codes:edit).focus({preventScroll:true});
+ }
+ edit.addEventListener('click',()=>showSettings(settings.hidden,true));
  const parameters=()=>new URL(location.href).searchParams;
  function cutoff(){const q=parameters(),value=q.get('navDate') || new URLSearchParams(q.get('list')||'').get('navDate');return FundLifecycle.validDate(value)?value:null;}
  function save(values){const url=new URL(location.href);for(const [key,value] of Object.entries(values))value?url.searchParams.set(key,value):url.searchParams.delete(key);history.replaceState(null,'',url);}
+ function groupLabel(fund){
+  return (['active-equity','convertible-bond'].includes(fund.category)?fund.category_label:fund.subtype)||fund.category_label||'分类待核';
+ }
  function selectionLabel(){return current.map(d=>`${d.fund?.name||d.code}（${d.fund?.code||d.code}）`).join('、');}
  function signedPercent(value, preserveSmall=false){
   if(!Number.isFinite(value))return '—';
@@ -91,11 +102,13 @@
   if(left<0||right<=left){left=0;right=last;}
   const fundTypes=new Map(current.map(d=>[d.fund?.code || d.code,d.fund?.subtype || d.fund?.category_label || '分类待核']));
   const notices=current.filter(d=>FundLifecycle.exitEvent(d.fund||d.code)).map(d=>FundLifecycle.notice(d.fund||d.code)).join('');
-  output.innerHTML=notices+`<article class="subpanel comparison-summary"><div class="subpanel-heading"><h3>区间结果</h3><button type="button" class="comparison-export" data-comparison-export>导出区间结果</button></div>
+  correlationObserver?.disconnect();
+  output.innerHTML=notices+`<article class="subpanel comparison-summary"><div class="subpanel-heading"><h3>同期收益与回撤</h3><button type="button" class="comparison-export" data-comparison-export>导出区间结果</button></div>
     <p data-common-dates></p><div data-comparison-metrics></div>
-    <p class="method-note">两端采用共同净值日。每只基金的收益和最大回撤使用这段时间内自身全部有效复权净值。峰谷为最大回撤对应的高点和低点。</p></article>
-    <article class="subpanel unified-performance-chart"><div class="subpanel-heading"><h3>同区间净值表现</h3></div>
-    <div class="performance-date-range">
+    <details class="comparison-audit"><summary>回撤峰谷日期与可用净值天数</summary><dl data-comparison-audit></dl>
+    <p class="method-note">所有基金采用共同净值日起止。每只基金按区间内自身全部有效复权净值计算最大回撤。峰谷对应这次回撤的高点和低点。</p></details></article>
+    <article class="subpanel unified-performance-chart"><div class="subpanel-heading"><h3>累计收益率走势</h3><button class="comparison-range-toggle" type="button" aria-controls="compare-chart-dates" aria-expanded="false">调整日期</button></div>
+    <div class="performance-date-range" id="compare-chart-dates" data-collapsed>
       <label>起始<input type="date" class="nav-window-start" aria-label="净值区间起始日期" min="${days[0]}" max="${days[last]}"></label><span>—</span>
       <label>结束<input type="date" class="nav-window-end" aria-label="净值区间结束日期" min="${days[0]}" max="${days[last]}"></label>
       <button type="button" class="nav-zoom-reset">全部区间</button></div>
@@ -106,10 +119,24 @@
       <input id="comparison-start" class="dual-range-start" type="range" min="0" max="${last}" step="1" aria-label="比较区间起点">
       <input id="comparison-end" class="dual-range-end" type="range" min="0" max="${last}" step="1" aria-label="比较区间终点">
       <div class="dual-range-labels"><span data-range-start></span><small>拖动横条中段可平移，拖动两端可缩放</small><span data-range-end></span></div>
-    </div></article>${disclosureTable()}<article class="subpanel"><h3>收益相关性</h3><div class="table-scroll" data-comparison-correlation></div>
+    </div></article>${disclosureTable()}<article class="subpanel"><h3>收益相关性</h3><p class="comparison-scroll-note" hidden>左右滑动查看其余基金</p><div class="table-scroll" data-comparison-correlation></div>
     <p class="method-note">按两只基金原始净值相邻日期形成收益，仅配对起止日期均相同的区间；至少${ReviewCore.MIN_CORRELATION_RETURNS}个有效配对收益观测。每格 n 为实际收益样本数。</p></article>`;
   const dateStart=$('.nav-window-start'),dateEnd=$('.nav-window-end'),startInput=$('#comparison-start'),endInput=$('#comparison-end');
   const range=$('.nav-dual-range'),track=range.querySelector('.dual-range-track'),handle=track.querySelector('span'),message=$('[data-range-message]');
+  const datesToggle=$('.comparison-range-toggle');
+  datesToggle.addEventListener('click',()=>{
+    const nowCollapsed=$('#compare-chart-dates').toggleAttribute('data-collapsed');
+    datesToggle.setAttribute('aria-expanded',String(!nowCollapsed));
+    datesToggle.textContent=nowCollapsed?'调整日期':'收起日期';
+  });
+  const correlationTable=$('[data-comparison-correlation]');
+  function updateScrollHint(){
+    $('.comparison-scroll-note').hidden=correlationTable.scrollWidth<=correlationTable.clientWidth+1;
+  }
+  if(typeof ResizeObserver==='function'){
+    correlationObserver=new ResizeObserver(updateScrollHint);
+    correlationObserver.observe(correlationTable);
+  }
   function controls(){
     startInput.value=left;endInput.value=right;
     dateStart.value=days[left];dateEnd.value=days[right];
@@ -124,8 +151,8 @@
 
   $('[data-comparison-export]').addEventListener('click',()=>{
     const displayed=result.series.map(r=>({...r,...ReviewCore.navWindow(r.nav,days[left],days[right])}));
-    const records=[['基金','代码','同类比较组','区间起点','区间终点','区间收益率（小数）','最大回撤（小数）','回撤峰值日','回撤谷值日','各基金可用净值天数','共同净值天数'],
-      ...displayed.map(r=>[r.name,r.code,fundTypes.get(r.code),days[left],days[right],r.stats.return,r.stats.drawdown,r.peakDate,r.troughDate,r.rows.length,right-left+1])];
+    const records=[['基金','代码','同类比较组','区间起点','区间终点','区间收益率（小数）','最大回撤（小数）','回撤峰值日','回撤谷值日','各基金可用净值天数','共同净值天数','基金细分类'],
+      ...displayed.map(r=>[r.name,r.code,groupLabel(current[0].fund),days[left],days[right],r.stats.return,r.stats.drawdown,r.peakDate,r.troughDate,r.rows.length,right-left+1,fundTypes.get(r.code)])];
     const csv=records.map(row=>row.map(value=>{
       const text=String(value??'');
       const cell=typeof value==='string'&&/^[\s]*[=+@-]/.test(text)?"'"+text:text;
@@ -135,23 +162,33 @@
     const anchor=document.createElement('a');anchor.href=url;anchor.download='基金比较-'+days[left]+'-'+days[right]+'.csv';
     anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   });
+  let renderedWindow='';
   function render(){
-    if(!range.isConnected)return;
+    const windowKey=left+','+right;
+    if(!range.isConnected||windowKey===renderedWindow)return;
+    renderedWindow=windowKey;
     const first=days[left],end=days[right];
     const series=result.series.map(r=>({...r,...ReviewCore.navWindow(r.nav,first,end)}));
-    $('[data-common-dates]').textContent=`${first}—${end} · ${right-left+1} 天均有净值${cutoff()?' · 净值截止 '+cutoff():''}`;
-    const labels=['区间收益','最大回撤','回撤峰谷日期','可用净值天数'];
-    const cell=(value,index)=>`<td><span aria-hidden="true" class="comparison-cell-label">${labels[index]}</span>${value}</td>`;
-    $('[data-comparison-metrics]').innerHTML=`<table class="data-table comparison-result-table"><thead><tr><th scope="col">基金</th>${labels.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${series.map(r=>`<tr><th scope="row"><a href="${esc(detailLink(r.code))}">${esc(r.name)} <small>${esc(r.code)} · ${esc(fundTypes.get(r.code))}</small></a></th>${[
-      signedPercent(r.stats.return),signedPercent(r.stats.drawdown,true),r.peakDate?r.peakDate+' → '+r.troughDate:'区间内无回撤',r.rows.length
-    ].map(cell).join('')}</tr>`).join('')}</tbody></table>`;
+    $('[data-common-dates]').textContent=`${first} 至 ${end} · ${right-left+1} 个共同净值日${cutoff()?' · 净值截止 '+cutoff():''}`;
+    const fundLink=r=>`<a href="${esc(detailLink(r.code))}">${esc(r.name)}<small>${esc(r.code)}</small></a>`;
+    const metricRows=[['区间收益',r=>signedPercent(r.stats.return)],['最大回撤',r=>signedPercent(r.stats.drawdown,true)]];
+    const pair=series.length===2;
+    const header=pair?series.map(r=>fundLink(r)):metricRows.map(([label])=>label);
+    const rows=pair
+      ?metricRows.map(([label,show])=>[label,series.map(r=>show(r))])
+      :series.map(r=>[fundLink(r),metricRows.map(([,show])=>show(r))]);
+    $('[data-comparison-metrics]').innerHTML=`<table class="comparison-matrix comparison-matrix-${pair?'pair':'group'}" aria-label="同期收益与最大回撤"><thead><tr><th scope="col">基金</th>${header.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(([label,values])=>`<tr><th scope="row">${label}</th>${values.map(v=>`<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    $('[data-comparison-audit]').innerHTML=series.map(r=>`<div><dt>${esc(r.name)} · ${esc(r.code)}</dt>
+      <dd>${r.peakDate?'回撤峰值 '+esc(r.peakDate)+' · 谷值 '+esc(r.troughDate):'区间内无回撤'}</dd><dd>可用净值 ${r.rows.length} 天</dd></div>`).join('');
     FundMarket.chart($('[data-compare-chart]'),series.map((r,i)=>({label:r.name||r.code,unit:'%',color:colors[i],dashed:i%2===1,points:r.rows.map(([day,v])=>[day,(v/r.rows[0][1]-1)*100])})),{comparison:true});
-    const matrix=series.map(()=>[]);
-    for(let i=0;i<series.length;i++)for(let j=i;j<series.length;j++){
+    const full=left===0&&right===last;
+    const matrix=full?result.correlationResults:series.map(()=>[]);
+    if(!full)for(let i=0;i<series.length;i++)for(let j=i;j<series.length;j++){
       matrix[i][j]=matrix[j][i]=ReviewCore.pairedNavCorrelation(series[i].rows,series[j].rows,first,end);
     }
     $('[data-comparison-correlation]').innerHTML=`<table class="data-table"><thead><tr><th>基金</th>${series.map(r=>`<th>${esc(r.name)}</th>`).join('')}</tr></thead><tbody>${series.map((a,i)=>`<tr><th>${esc(a.name)}</th>${matrix[i].map(c=>{const label=c.correlation!==null?c.correlation.toFixed(3):c.status==='insufficient'?'样本不足':c.status==='empty'?'无配对收益':c.status==='zero_variance'?'无变化':'暂不可算';return `<td title="${esc(c.reason||'相同起止日期的配对收益相关性')}">${label}<small> n=${c.observations}${c.invalidObservations?' · 排除'+c.invalidObservations+'个非有限区间':''}</small></td>`}).join('')}</tr>`).join('')}</tbody></table>`;
 
+    updateScrollHint();
   }
   let frame=0;
   function select(a,b,note=''){
@@ -186,7 +223,8 @@
   controls();commit();return true;
  }
  async function submit(){
-  const version=++requestVersion;$('#compare-run').disabled=false;
+  const version=++requestVersion,submittedValue=codes.value;
+  $('#compare-run').disabled=false;
   let list=[...new Set(codes.value.trim().split(/[\s,，;；]+/).filter(Boolean).map(c=>c.toUpperCase().replace(/^(\d{6})$/,'$1.OF')))];
   if(list.length<2||list.length>4||list.some(c=>!/^\d{6}\.(OF|SH|SZ)$/.test(c))){status.textContent='请输入2—4个基金代码，以空格或逗号分隔。'+(current.length?'已保留上次结果。':'');return;}
   const historical=$('#compare-mode').value==='history';
@@ -212,7 +250,12 @@
   const changed=selectedCodes.join(',')!==list.join(',')||selectedMode!==(historical?'history':'current');
   if(current.length&&changed)save({compareStart:null,compareEnd:null});
   current=next;selectedCodes=list;selectedMode=historical?'history':'current';
-  status.textContent=`已选：${selectionLabel()} · ${historical?'历史资料对比':'当前基金对比'}`;draw(result);
+  status.textContent=`已选：${selectionLabel()} · ${historical?'历史资料对比':'当前基金对比'}`;
+  if(draw(result)){
+    $('#compare-group').textContent=[groupLabel(current[0].fund),selectedCodes.length+' 只基金',historical?'历史资料':''].filter(Boolean).join(' · ');
+    edit.hidden=false;
+    if(codes.value===submittedValue)showSettings(false,settings.contains(document.activeElement));
+  }
  }
  $('#compare-run').addEventListener('click',submit);
  $('#compare-period').addEventListener('change',()=>{save({comparePeriod:$('#compare-period').value,compareStart:null,compareEnd:null});draw();});

@@ -2,19 +2,27 @@
 (function(root){
  const valid=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v));
  const normalize=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu,'');
+ function compileQuery(query){
+  const exact=query.normalize('NFKC').trim();
+  if(/^\d{6}(?:\.(?:OF|SH|SZ))?$/i.test(exact)){
+    const code=new RegExp('(^|[^0-9])'+exact.slice(0,6)+'(?:\\.(?:OF|SH|SZ))?(?![0-9])','i');
+    return text=>code.test(String(text||'').normalize('NFKC'));
+  }
+  const tokens=query.trim().split(/\s+/).map(normalize).filter(Boolean);
+  if(!tokens.length)return ()=>true;
+  const [token]=tokens,parts=[];
+  if(tokens.length===1)for(let i=2;i<=token.length-2;i++)parts.push([token.slice(0,i),token.slice(i)]);
+  return text=>{
+    const source=normalize(text);
+    if(tokens.length>1)return tokens.every(t=>source.includes(t));
+    return source.includes(token)||parts.some(([left,right])=>source.includes(left)&&source.includes(right));
+  };
+ }
+ let lastQuery, lastMatcher;
  function matches(text,query){
-  const exact=String(query||'').normalize('NFKC').trim();
-  if(/^\d{6}(?:\.(?:OF|SH|SZ))?$/i.test(exact))return new RegExp('(^|[^0-9])'+exact.slice(0,6)+'(?:\\.(?:OF|SH|SZ))?(?![0-9])','i').test(String(text||'').normalize('NFKC'));
-  const tokens=String(query||'').trim().split(/\s+/).map(normalize).filter(Boolean);
-  if(!tokens.length)return true;
-  const source=normalize(text);
-  if(tokens.length>1)return tokens.every(t=>source.includes(t));
-  if(source.includes(tokens[0]))return true;
-  // Adjacent search fragments may span fund name and manager, without spaces.
-  // Require two contiguous fragments of at least two characters, never a loose character subsequence.
-  const token=tokens[0];if(token.length<4)return false;
-  for(let i=2;i<=token.length-2;i++)if(source.includes(token.slice(0,i))&&source.includes(token.slice(i)))return true;
-  return false;
+   const value=String(query||'');
+   if(value!==lastQuery){lastQuery=value;lastMatcher=compileQuery(value);}
+   return lastMatcher(text);
  }
  function scale(values,{zero=true,steps=4}={}){
   const data=values.filter(valid).map(Number);let low=Math.min(...data,0),high=Math.max(...data,0);
