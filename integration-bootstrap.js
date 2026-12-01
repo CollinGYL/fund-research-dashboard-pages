@@ -31,7 +31,7 @@
     });
     root.FUND_LIFECYCLE_DATA = payload.lifecycle;
     root.BOND_CB_FUSION_INDEX = payload.fusion;
-    return {homePerformance:true, directoryScope:payload.directory_scope, firstGroups:payload.groups, globalVisibleCount:payload.global_visible_count, generated_at:payload.generated_at, as_of:payload.as_of,
+    return {homePerformance:true, directoryScope:payload.directory_scope, firstGroups:payload.groups, codeKeys:payload.codeKeys, globalVisibleCount:payload.global_visible_count, generated_at:payload.generated_at, as_of:payload.as_of,
       source:payload.source, counts:payload.counts, funds};
   }
   const routes = {
@@ -58,5 +58,38 @@
     }
     return requests.get(key);
   }
-  root.HomePerformance = {open, directory};
+  function codeKey(keyword) {
+    const match = /^(\d{6})(?:\.(?:OF|SH|SZ))?$/i.exec(keyword.normalize('NFKC').trim());
+    return match ? String(Number(match[1].slice(-2)) % 32).padStart(2,'0') : null;
+  }
+
+  const codePages = new WeakMap();
+  function addCodePage(first, part) {
+    let cache = codePages.get(first);
+    if (!cache) {
+      cache = {keys:new Set(), rows:new Map(), shares:{...first.lifecycle.share_classes}};
+      codePages.set(first,cache);
+    }
+    if (!cache.keys.has(part.key)) {
+      for (const [ordinal,row] of part.rows) cache.rows.set(ordinal,row);
+      Object.assign(cache.shares,part.shares);
+      cache.keys.add(part.key);
+    }
+    const ordered = [...cache.rows].sort((a,b)=>a[0]-b[0]).map(pair=>pair[1]);
+    const codes = new Set(ordered.map(row=>row[0]));
+    return {...first, rows:ordered.concat(first.rows.filter(row=>!codes.has(row[0]))),
+      codeKeys:new Set(cache.keys), lifecycle:{...first.lifecycle,share_classes:cache.shares}};
+  }
+
+  function codePage(key, first, loader) {
+    const check = () => {
+      const part = root['FUND_HOME_CODE_'+key];
+      if (!part?.ready || part.key!==key || part.generated_at!==first.generated_at ||
+          !Array.isArray(part.rows) || !part.shares) throw Error('代码检索目录版本不一致');
+      return addCodePage(first,part);
+    };
+    return loader('https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/home_code_'+key+'.js?v='+encodeURIComponent(first.generated_at),
+      '基金代码检索',check,{timeout:30000,retry:false});
+  }
+  root.HomePerformance = {open, directory, codeKey, codePage};
 })(window);

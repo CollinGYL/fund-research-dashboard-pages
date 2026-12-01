@@ -946,6 +946,46 @@ function expandPerformanceCatalog() {
 }
 
 let homeDirectoryRequest = null;
+const codeRequests = new Map();
+const unavailableCodes = new Set();
+const pendingDigits = new WeakMap();
+
+function waitForMoreDigits(input, resume) {
+  const value = input.value.trim();
+  const prior = pendingDigits.get(input);
+  if (prior?.value === value) return !prior.ready;
+  if (prior) { clearTimeout(prior.timer); pendingDigits.delete(input); }
+  if (document.activeElement !== input || !/^(?:\d{1,5}|\d{6}\.[os]?)$/i.test(value)) return false;
+  const item = {value, ready:false};
+  item.timer = setTimeout(() => {
+    item.ready = true;
+    if (input.value.trim() === value && (input === search || document.activeElement === input)) resume();
+  }, 650);
+  pendingDigits.set(input,item);
+  return true;
+}
+
+function requestCodePage(key) {
+  const first = window.HomePerformance.first;
+  const id = first.generated_at + '/' + key;
+  if (codeRequests.has(id)) return;
+  const relevant = () => catalog?.firstGroups && first.generated_at === catalog.generated_at &&
+    (window.HomePerformance.codeKey(search.value) === key ||
+      (document.activeElement?.id === 'header-fund-search' && window.HomePerformance.codeKey(document.activeElement.value) === key));
+  const request = window.HomePerformance.codePage(key,first,loadHomepageScript).then(page => {
+    if (relevant()) adoptHomeDirectory(page);
+  }).catch(error => {
+    console.warn('代码检索转用完整目录：' + error.message);
+    unavailableCodes.add(id);
+  }).finally(() => {
+    codeRequests.delete(id);
+    if (!relevant()) return;
+    renderFunds(false);
+    const input = document.activeElement;
+    if (input?.matches('#fund-search, #header-fund-search') && input.value.trim()) renderSuggestions(input);
+  });
+  codeRequests.set(id,request);
+}
 
 function adoptHomeDirectory(payload) {
   const subtype = filter.value;
@@ -964,20 +1004,30 @@ function firstPageForControls() {
   const group = catalog?.firstGroups?.[activeCategory];
   const page = group?.pages?.[filter.value || 'all'];
   if (!page || listView !== 'performance' || lifecyclePoolScope !== 'current' || navDateScope !== 'latest'
-      || search.value.trim() || sortState.key || classificationRankState.name || ageFilter !== 'all'
+      || sortState.key || classificationRankState.name || ageFilter !== 'all'
       || fundSizeFilterState !== 'all' || activeEquityProfileFilter !== 'all' || dataFilter !== 'all'
       || hasJointPerformanceFilters() || (selectedComparisonCodes.size && [...selectedComparisonCodes].some(code=>!funds.some(f=>f.code===code)))) return null;
+  if (search.value.trim()) {
+    const key = window.HomePerformance.codeKey(search.value);
+    if (!key || unavailableCodes.has(catalog.generated_at + '/' + key)) return null;
+    if (!catalog.codeKeys?.has(key)) return {pendingCode:key};
+    return {page,group,matches:filteredFunds()};
+  }
   if (currentPage > Math.max(1,Math.ceil(page.count / PAGE_SIZE)) || Math.min(currentPage * PAGE_SIZE, page.count) > page.codes.length) return null;
   return {page, group};
 }
 
+function showPendingDirectory() {
+  saveListQuery();
+  resultCount.textContent = '正在查找符合当前条件的基金…';
+  grid.innerHTML = '<tr><td class="empty-state">正在查找基金，筛选条件已保留。</td></tr>';
+  listSearchCandidates = [];
+  pagination.replaceChildren();
+  document.querySelector('#fund-pagination-top')?.replaceChildren();
+}
+
 function requestHomeScope(scope, headerSearch = false) {
-  if (!headerSearch) {
-    saveListQuery();
-    resultCount.textContent = '正在读取当前条件所需的完整目录…';
-    grid.innerHTML = '<tr><td class="empty-state">正在读取全部候选，筛选条件已保留。</td></tr>';
-    listSearchCandidates = [];
-  }
+  if (!headerSearch) showPendingDirectory();
   if (fullCatalogError || fullCatalogRequest) { expandPerformanceCatalog(); return; }
   if (homeDirectoryRequest?.scope === scope) return;
   const intent = {scope};
@@ -1007,7 +1057,14 @@ function renderFunds(refreshOpenSuggestions = true) {
     if (window.HomePerformance.first?.generated_at === catalog.generated_at) adoptHomeDirectory(window.HomePerformance.first);
     else { requestHomeScope(activeCategory); return; }
   }
+  if (catalog.firstGroups && waitForMoreDigits(search, () => renderFunds())) { showPendingDirectory(); return; }
   const firstPage = catalog.firstGroups ? firstPageForControls() : null;
+  if (firstPage?.pendingCode) {
+    homeDirectoryRequest = null;
+    showPendingDirectory();
+    requestCodePage(firstPage.pendingCode);
+    return;
+  }
   if (catalog.firstGroups && !firstPage) { requestHomeScope(activeCategory); return; }
   listSearchCandidates = [];
   // A restored weight sort needs complete weights; the homepage summary only
@@ -1070,11 +1127,12 @@ function renderFunds(refreshOpenSuggestions = true) {
     pagination.innerHTML = ''; document.querySelector('#fund-pagination-top').innerHTML = ''; return;
   }
   let visible;
-  if (firstPage) {
+  if (firstPage?.matches) visible = firstPage.matches;
+  else if (firstPage) {
     const byCode = new Map(funds.map(fund => [fund.code,fund]));
     visible = firstPage.page.codes.map(code => byCode.get(code));
   } else visible = filteredFunds();
-  const total = firstPage?.page.count ?? visible.length;
+  const total = firstPage?.matches?.length ?? firstPage?.page.count ?? visible.length;
   listSearchCandidates = visible;
   currentPage = Math.max(1, Math.min(currentPage, Math.max(1, Math.ceil(total / PAGE_SIZE))));
   saveListQuery();
@@ -1082,7 +1140,7 @@ function renderFunds(refreshOpenSuggestions = true) {
   const pageItems = visible.slice(start, start + PAGE_SIZE);
   queueHistoricalPage(pageItems);
   resultCount.textContent = firstPage
-    ? `分类总数 ${firstPage.group.current.toLocaleString('zh-CN')}只 · 净值日期范围可用 ${total.toLocaleString('zh-CN')}只 · 当前结果 ${total.toLocaleString('zh-CN')}只`
+    ? `分类总数 ${firstPage.group.current.toLocaleString('zh-CN')}只 · 净值日期范围可用 ${firstPage.page.count.toLocaleString('zh-CN')}只 · 当前结果 ${total.toLocaleString('zh-CN')}只`
     : listResultCountText(visible);
   const focused = document.activeElement;
   const focusedSort = focused?.dataset?.sortKey && listHead.contains(focused) ? focused.dataset : null;
@@ -1236,7 +1294,14 @@ function closeSuggestions() {
 function renderSuggestions(input = search) {
   const keyword = input.value.trim().toLowerCase();
   if (!keyword) return closeSuggestions();
-  if (input !== search && catalog?.directoryScope) {
+  const codeKey = input !== search && catalog?.firstGroups ? window.HomePerformance.codeKey(keyword) : null;
+  if (input !== search && catalog?.firstGroups && waitForMoreDigits(input, () => renderSuggestions(input))) return closeSuggestions();
+  if (codeKey && !catalog.codeKeys?.has(codeKey) && !unavailableCodes.has(catalog.generated_at + '/' + codeKey)) {
+    closeSuggestions();
+    requestCodePage(codeKey);
+    return;
+  }
+  if (input !== search && catalog?.directoryScope && !catalog.codeKeys?.has(codeKey)) {
     closeSuggestions();
     requestHomeScope('all', true);
     return;
