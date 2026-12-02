@@ -32,8 +32,20 @@
       default_pool_eligible: eligible, filter_eligible: eligible, current_compare_eligible: eligible,
       history_available: true, verification: 'supplier_only_unverified', source_ids: [], reasons: []};
   }
-  const currentEligible = subject => status(subject).default_pool_eligible;
-  const currentCompareEligible = subject => status(subject).current_compare_eligible;
+  let lastEligibilityDates;
+  function currentFlag(subject, key) {
+    const d = data();
+    if (!lastEligibilityDates || lastEligibilityDates.asOf !== d.as_of || lastEligibilityDates.knownOn !== d.known_on) {
+      if (![d.as_of,d.known_on].every(v => /^\d{4}-\d{2}-\d{2}$/.test(v))) return status(subject)[key];
+      lastEligibilityDates = {asOf:d.as_of,knownOn:d.known_on};
+    }
+    // Verified portfolios retain the complete point-in-time state calculation.
+    // For unverified portfolios both current flags depend solely on the inception date.
+    if (record(subject)) return status(subject)[key];
+    return !subject?.inception_date || subject.inception_date <= d.as_of;
+  }
+  const currentEligible = subject => currentFlag(subject, 'default_pool_eligible');
+  const currentCompareEligible = subject => currentFlag(subject, 'current_compare_eligible');
   function exitEvent(subject) {
     const s = status(subject);
     return record(subject)?.events.find(e => ['liquidation_start','contract_terminated','merger_exit','share_closed'].includes(e.kind) && e.effective_on === s.exit_effective_on) || null;
@@ -81,9 +93,11 @@
     return [...new Set(codes.map(canonicalCode))];
   }
   function validDate(value) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) return false;
-    const day = new Date(value + 'T00:00:00Z');
-    return Number.isFinite(day.valueOf()) && day.toISOString().slice(0, 10) === value;
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.length !== 10) return false;
+    const year=Number(value.slice(0,4)), month=Number(value.slice(5,7)), day=Number(value.slice(8,10));
+    if (month<1 || month>12 || day<1) return false;
+    if (month===2) return day <= (year%4===0 && (year%100!==0 || year%400===0) ? 29 : 28);
+    return day <= ([4,6,9,11].includes(month) ? 30 : 31);
   }
   function historicalNav(detail) {
     const e = exitEvent(detail.fund || detail.code);
@@ -95,16 +109,24 @@
     }
     return detail;
   }
+  // A whole-directory threshold uses the same NAV date and period for thousands of funds.
+  let lastWindowDate, lastWindowMonths, lastWindowStart;
   function windowValidity(firstDate, lastDate, months, inceptionDate = null) {
     const n = Number(months), label = n % 12 === 0 ? `${n / 12}年` : `${n}月`;
-    if (!validDate(firstDate) || !validDate(lastDate) || !Number.isInteger(n) || n <= 0) return {complete: false, requestedStart: null, label: `不足${label}`};
-    const date = new Date(lastDate + 'T00:00:00Z'), day = date.getUTCDate();
-    date.setUTCDate(1); date.setUTCMonth(date.getUTCMonth() - n);
-    const monthEnd = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
-    date.setUTCDate(Math.min(day, monthEnd));
-    const requestedStart = date.toISOString().slice(0, 10);
-    const complete = firstDate <= requestedStart && (!validDate(inceptionDate) || inceptionDate <= requestedStart);
-    return {complete, requestedStart, label: complete ? `近${label}` : `不足${label}`};
+    if (!validDate(firstDate) || !Number.isInteger(n) || n <= 0) return {complete:false,requestedStart:null,label:`不足${label}`};
+    if (lastDate !== lastWindowDate || n !== lastWindowMonths) {
+      if (!validDate(lastDate)) return {complete:false,requestedStart:null,label:`不足${label}`};
+      const date = new Date(lastDate + 'T00:00:00Z'), day = date.getUTCDate();
+      date.setUTCDate(1); date.setUTCMonth(date.getUTCMonth() - n);
+      const monthEnd = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth()+1,0)).getUTCDate();
+      date.setUTCDate(Math.min(day,monthEnd));
+      lastWindowStart = date.toISOString().slice(0,10);
+      lastWindowDate = lastDate;
+      lastWindowMonths = n;
+    }
+    const requestedStart = lastWindowStart;
+    const complete = firstDate <= requestedStart && (firstDate===inceptionDate || !validDate(inceptionDate) || inceptionDate <= requestedStart);
+    return {complete,requestedStart,label:complete ? `近${label}` : `不足${label}`};
   }
   function loadRanks() {
     if (root.FUND_LIFECYCLE_RANKS?.catalog_generated_at === data().catalog_generated_at) return Promise.resolve(root.FUND_LIFECYCLE_RANKS);

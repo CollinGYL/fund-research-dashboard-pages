@@ -6,9 +6,8 @@
     <meta name="description" content="覆盖主动权益、纯债、混合债基与转债基金的分类研究看板。" />
     <meta name="robots" content="noindex,nofollow,noarchive,nosnippet,noimageindex" />
     <meta name="referrer" content="no-referrer" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-cPSZE5YoaXiwGm+adrgBGvfBQBFyl1rPFeS7sW0AeZM=' 'sha256-ah2ZvSF+Y2kAq/Js08w7j7+BRiYTuMzjL/j+HntTPuo=' 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UwqiNGdDGCqb9JYEtvevjsA1I8a0np17xT5s3VhkxeE=' 'sha256-8khTRJ4ps2MpeCSWlK7Hpn++DBN6/HDlCmEdHEd1Ggk=' 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'" />
     <title>财富产品部-基金研究系统看板</title>
-    <link rel="preload" as="script" href="https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/home_opening.js?v=1" fetchpriority="high">
     <link rel="preload" as="script" href="https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/home_first_page.js?v=first-v1">
     <meta name="fund-opening" content="https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/home_opening.js?v=1">
     <script>
@@ -112,6 +111,75 @@
     document.addEventListener('DOMContentLoaded',()=>{if(!deferred() && !hint())cleanup();},{once:true});
   }
   watchHomepageBundle();
+  // Fetch only the directory implied by a real interaction or a filtered bookmark.
+  // Loading a link here does not execute data or decide that a filter has finished.
+  const filterKeys = {'joint-min-return':'minReturn','joint-max-drawdown':'maxDrawdown','joint-filter-period':'filterPeriod','joint-size-filter':'size'};
+  const intentQuery = new URLSearchParams(location.search);
+  const pending = window.pendingFundFilters = new Map();
+  const hints = window.fundFilterHints = new Map();
+  const dataBase = new URL(document.querySelector('meta[name="fund-opening"]').content, location.href);
+  function warmFilter(input, joint = false) {
+    const live = typeof catalog !== 'undefined' ? catalog : null;
+    if (live && !live.firstGroups) return;
+    if ((intentQuery.get('view') || 'performance') !== 'performance' || intentQuery.get('pool') === 'history' || !['latest','all',null].includes(intentQuery.get('navDate'))) return;
+    const period = document.getElementById('joint-filter-period')?.value || intentQuery.get('filterPeriod') || '1y';
+    if (joint && period !== '1y') return;
+    const q = (input ? input.value : (document.getElementById('fund-search')?.value || intentQuery.get('q') || '')).trim().normalize('NFKC');
+    if (!joint && (!q || /^\d{1,5}$|^\d{6}\.[os]?$/i.test(q))) return;
+    const code = /^(\d{6})(?:\.(?:OF|SH|SZ))?$/i.exec(q);
+    const scope = input?.id === 'header-fund-search' ? 'all' : live ? activeCategory : intentQuery.get('category');
+    const files = {'active-equity':'active_equity','pure-bond':'pure_bond','hybrid-bond':'hybrid_bond','convertible-bond':'convertible_bond'};
+    const number = code && period === '1y';
+    const file = 'home_'+(number?'code_'+String(Number(code[1].slice(-2))%32).padStart(2,'0'):'filter_'+(Object.hasOwn(files,scope)?files[scope]:'all'))+'.js';
+    if (hints.has(file)) return;
+    const version = live?.generated_at || window.FUND_HOME_FIRST_PAGE?.generated_at || window.FUND_HOME_OPENING?.generated_at;
+    const url = new URL(file,dataBase);
+    url.searchParams.set('v',version || 'filter-v1');
+    const link = document.createElement('link');
+    link.rel='preload'; link.as='script'; link.href=url.href;
+    link.fetchPriority='high';
+    hints.set(file,link.href);
+    document.head.append(link);
+  }
+  document.addEventListener('input',event=>{
+    const el=event.target;
+    if ((el.id==='fund-search'||el.id==='header-fund-search') && !event.isComposing) warmFilter(el);
+    else if (filterKeys[el.id]) {
+      if ((typeof catalog==='undefined' || !catalog) && el.validity.valid) pending.set(filterKeys[el.id],el.value);
+      if (el.value) warmFilter(null,true);
+    }
+  },true);
+  document.addEventListener('change',event=>{
+    const el=event.target;
+    if (!filterKeys[el.id]) return;
+    if ((typeof catalog==='undefined'||!catalog) && el.validity.valid) pending.set(filterKeys[el.id],el.value);
+    warmFilter(null,true);
+  },true);
+  document.addEventListener('toggle',event=>{
+    const panel=event.target;
+    if (!panel.open || !panel.classList?.contains('joint-filter-controls')) return;
+    if (typeof catalog==='undefined'||!catalog) {
+      for (const [id,key] of Object.entries(filterKeys)) {
+        const el=document.getElementById(id);
+        if (!pending.has(key) && intentQuery.has(key) && el) el.value=intentQuery.get(key);
+      }
+    }
+    warmFilter(null,true);
+  },true);
+  document.addEventListener('click',event=>{
+    if (event.target.closest?.('[data-clear-joint-performance]') && (typeof catalog==='undefined' || !catalog)) {
+      for (const id of ['joint-min-return','joint-max-drawdown']) {
+        const field=document.getElementById(id);
+        if (field) field.value='';
+        pending.set(filterKeys[id],'');
+      }
+    }
+    const toggle=event.target.closest?.('#mobile-filter-toggle');
+    if (toggle && typeof activeCategory==='undefined') toggle.setAttribute('aria-expanded',String(document.body.classList.toggle('mobile-filters-open')));
+  },true);
+  if (intentQuery.get('q')) warmFilter();
+  else if (['minReturn','maxDrawdown','size','age'].some(key=>intentQuery.get(key))) warmFilter(null,true);
+
   document.addEventListener('input', event => {
     if (event.target.id === 'fund-search' && typeof activeCategory === 'undefined') {
       event.target.dataset.editedBeforeApp = 'true';
@@ -184,6 +252,34 @@
       ready.observe(document.documentElement,{childList:true, subtree:true});
     }
   }
+  const openingSource = document.querySelector('meta[name="fund-opening"]').content;
+  const firstSource = new URL('home_first_page.js?v=first-v1', new URL(openingSource, location.href)).href;
+  // Start the authoritative first directory here. The app joins this request when it starts.
+  window.homeFirstPageReady = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    let settled = false;
+    function finish(error) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      script.onload = script.onerror = null;
+      script.remove();
+      if (error) reject(error);
+      else {
+        resolve(window.FUND_HOME_FIRST_PAGE);
+        document.dispatchEvent(new Event('home-first-directory'));
+      }
+    }
+    const timer = setTimeout(() => finish(new Error('第一页基金目录加载超时，请重试')), 30000);
+    script.async = true;
+    script.fetchPriority = 'high';
+    script.src = firstSource;
+    script.onload = () => finish(window.FUND_HOME_FIRST_PAGE?.ready ? null : new Error('第一页目录暂未生成'));
+    script.onerror = () => finish(new Error('第一页基金目录加载失败'));
+    document.head.append(script);
+  });
+  // Deep links and early input can skip the optional preview, while the app still owns the error UI.
+  window.homeFirstPageReady.catch(() => {});
   const defaults = {pool:'current', view:'performance', period:'short', navDate:'latest', page:'1', metric:'return', dir:'desc', filterPeriod:'1y'};
   const passive = new Set(['category','subtype','perPage','level','industryView']);
   for (const [key, value] of query) {
@@ -277,7 +373,7 @@
     status();
   }
   // A short, dated session copy can render during revalidation on a return visit.
-  const source = document.querySelector('meta[name="fund-opening"]').content;
+  const source = openingSource;
   const key = 'fund-opening:1:' + new URL(source, location.href).href;
   let waiting;
   function show(payload, cached) {
@@ -298,23 +394,43 @@
     const copy = JSON.parse(sessionStorage.getItem(key));
     if (copy && Date.now() >= copy.time && Date.now()-copy.time < 300000) show(copy.payload,true);
   } catch (_) { /* Storage can be disabled in private browsing. */ }
-  const script = document.createElement('script');
-  script.async = true;
-  script.fetchPriority = 'high';
-  script.src = source;
-  script.onload = () => {
-    script.remove();
-    const payload = window.FUND_HOME_OPENING;
+  function storeOpening(payload, paintNow = true) {
     if (!payload?.generated_at || !payload.groups?.all) return;
-    show(payload, false);
+    if (paintNow) show(payload, false);
     try { sessionStorage.setItem(key,JSON.stringify({time:Date.now(),payload})); } catch (_) { /* Optional browser cache. */ }
-  };
-  script.onerror = () => script.remove();
-  document.head.append(script);
+  }
+  let receivedFirst = false, requestedBackup = false;
+  function loadBackup() {
+    if (requestedBackup || cancelled || receivedFirst) return;
+    requestedBackup = true;
+    const script = document.createElement('script');
+    script.async = true;
+    script.fetchPriority = 'low';
+    script.src = source;
+    script.onload = () => {
+      script.remove();
+      if (!receivedFirst) storeOpening(window.FUND_HOME_OPENING);
+    };
+    script.onerror = () => script.remove();
+    document.head.append(script);
+  }
+  const backupTimer = setTimeout(loadBackup, 2000);
+  window.homeFirstPageReady.then(first => {
+    clearTimeout(backupTimer);
+    const preview = first?.opening;
+    if (preview?.schema_version !== 1 || !preview.groups?.all || !preview.funds || !preview.as_of ||
+        preview.generated_at !== first.generated_at) {
+      loadBackup();  // An existing client's 5-minute cache can still contain the previous format.
+      return;
+    }
+    receivedFirst = true;
+    // When the UI is already waiting, it paints the interactive rows in this very microtask turn.
+    storeOpening(preview, typeof initializeCatalog !== 'function');
+  }, () => { clearTimeout(backupTimer); loadBackup(); });
 })();
 </script>
 <link rel="stylesheet" href="typography.css?v=8e6069926703">
-    <link rel="preload" as="style" href="desktop-home.css?v=ec8b9ec0a636"><style id="home-screen-style">/* GitHub Pages 静态站点样式 */
+    <link rel="preload" as="style" href="desktop-home.css?v=ec8b9ec0a636" fetchpriority="low"><style id="home-screen-style">/* GitHub Pages 静态站点样式 */
 :root {
   --ink: #122235;
   --muted: #67788b;
@@ -914,7 +1030,7 @@ body.desktop-home .list-toolbar .decision-view-switch button {
   }}
 </style>
     
-    <script src="desktop-home.js?v=97fa05bf8a33" defer></script>
+    <script src="desktop-home.js?v=839edf01824a" defer></script>
     
     
     
@@ -1048,7 +1164,16 @@ body.desktop-home #home-market-research:not(:has(#category-market-content[data-s
           </div>
           <button id="mobile-filter-toggle" class="mobile-only-control" aria-expanded="false" aria-controls="decision-filters">筛选条件</button>
           <select id="mobile-sort" class="mobile-only-control" aria-label="排序"></select>
-          <div id="decision-filters" class="decision-filters"></div>
+          <div id="decision-filters" class="decision-filters">
+            <details class="joint-filter-controls"><summary>收益 / 回撤 / 规模</summary><div class="joint-filter-panel">
+    <label>收益与回撤区间<select id="joint-filter-period"><option value="1m">近1月</option><option value="3m">近3月</option><option value="6m">近6月</option><option value="1y" selected>近1年</option><option value="3y">近3年</option><option value="5y">近5年</option><option value="ytd">今年以来</option></select></label>
+    <label>收益至少（%）<input id="joint-min-return" type="number" step="any" inputmode="decimal" value="" placeholder="不限"></label>
+    <label>最大回撤不超过（%）<input id="joint-max-drawdown" type="number" step="any" min="0" inputmode="decimal" value="" placeholder="不限"></label>
+    <label>合计规模<select id="joint-size-filter"><option value="all" selected>全部规模</option><option value="lt1">1亿以下</option><option value="1to10">1–10亿</option><option value="10to50">10–50亿</option><option value="50to100">50–100亿</option><option value="gte100">100亿以上</option><option value="missing">规模缺失</option></select></label>
+    <p>条件同时生效；回撤输入损失幅度（如5表示不超过5%）。缺失或区间不足不会当作0。收益与回撤采用净值截止日；规模采用各基金披露日。</p>
+    <button type="button" data-clear-joint-performance>清除收益 / 回撤条件</button>
+    </div></details>
+          </div>
           <details class="column-settings">
             <summary>指标设置</summary>
             <div class="indicator-settings-panel">
@@ -1155,21 +1280,19 @@ body.desktop-home #home-market-research:not(:has(#category-market-content[data-s
     const link = document.getElementById(id);
     if (!link) return;
     observer.disconnect();
-    if (link.sheet) return;
-    const retry = () => {
-      clearTimeout(timer);
-      if (!link.isConnected) return;
-      const copy = link.cloneNode(false);
-      copy.removeAttribute('id');
+    const apply = () => { link.media = 'all'; };
+    if (link.sheet) { apply(); return; }
+    link.addEventListener('load', apply, {once:true});
+    link.addEventListener('error', () => {
+      const retry = link.cloneNode(false);
+      retry.removeAttribute('id');
+      retry.media = 'all';
       link.remove();
-      document.head.append(copy);
-    };
-    const timer = setTimeout(retry, 7000);
-    link.addEventListener('load', () => clearTimeout(timer), {once:true});
-    link.addEventListener('error', retry, {once:true});
+      document.head.append(retry);
+    }, {once:true});
   }
   attach();
 })();</script>
-<link id="home-complete-styles" rel="stylesheet" href="desktop-home.css?v=ec8b9ec0a636">
+<link id="home-complete-styles" rel="stylesheet" href="desktop-home.css?v=ec8b9ec0a636" media="print" fetchpriority="low">
 </body>
 </html>

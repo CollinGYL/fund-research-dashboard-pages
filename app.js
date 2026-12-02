@@ -232,16 +232,21 @@ function numericFilterValue(value) {
 function hasJointPerformanceFilters() { return minimumReturnFilter !== '' || maximumDrawdownFilter !== ''; }
 function matchesJointPerformance(fund) {
   if (minimumReturnFilter === '' && maximumDrawdownFilter === '') return true;
-  const minReturn = numericFilterValue(minimumReturnFilter);
-  const maxDrawdown = numericFilterValue(maximumDrawdownFilter);
-  const value = metric => numericFilterValue(performanceMetric(fund, jointFilterPeriod, metric));
+  const minReturn = numericFilterValue(minimumReturnFilter), maxDrawdown = numericFilterValue(maximumDrawdownFilter);
+  const compactAnnual = typeof catalog !== 'undefined' && catalog?.homePerformance && jointFilterPeriod === '1y' && !isHistoricalDate();
+  const value = metric => numericFilterValue(compactAnnual
+    ? fund.performance?.[metric === 'return' ? 'returns' : 'drawdowns']?.['1y']
+    : performanceMetric(fund, jointFilterPeriod, metric));
   if (minReturn !== null) {
     const result = value('return');
     if (result === null || result < minReturn / 100) return false;
   }
-  if (maxDrawdown === null) return true;
-  const drawdown = value('drawdown');
-  return drawdown !== null && Math.abs(drawdown) <= maxDrawdown / 100;
+  if (maxDrawdown !== null) {
+    const drawdown = value('drawdown');
+    if (drawdown === null || Math.abs(drawdown) > maxDrawdown / 100) return false;
+  }
+  // Both thresholds refer to one NAV period. Check its actual coverage once for a surviving row.
+  return !compactAnnual || hasFullReturnPeriod(fund, '1y');
 }
 function matchesNavDate(fund) {
   return isHistoricalDate()
@@ -711,11 +716,11 @@ function renderListHead() {
   listHead.innerHTML = `<tr><th>基金名称</th><th>基金经理</th><th>成立时间</th>${fundSizeHeader()}<th>业绩比较基准</th>${periods.map(([key, label]) => equityPeriodHeader(key, relative ? label + "超额" : label)).join("")}${equityPeriodHeader("ytd", relative ? "今年以来超额" : "今年以来")}${extraHeaders()}</tr>`;
 }
 
-function filteredFunds() {
+function filteredFunds(candidates = categoryFunds()) {
   const keyword = search.value.trim().toLowerCase();
   const subtype = filter.value;
   const cutoff = ageFilter !== 'all' && chosenNavDate() ? new Date(chosenNavDate()) : null;
-  const visible = categoryFunds().filter(fund => {
+  const visible = candidates.filter(fund => {
     if (!matchesNavDate(fund) || (subtype !== 'all' && fund.internal_category !== subtype)
         || !matchesFundSize(fund) || !matchesActiveEquityProfile(fund)) return false;
     if (keyword && !ReviewCore.matches(searchableText(fund), keyword)) return false;
@@ -778,7 +783,13 @@ function mobileHeaderLabel(header) {
   return String(source.textContent || "指标").replace(/[↕↑↓]/g, "").replace(/\s+/g, " ").trim();
 }
 
-function prepareMobileFundCards() {
+function prepareMobileFundCards(mobile = true) {
+  if (!mobile && !isHistoricalDate()) {
+    bindFundComparisonSelection();
+    IndustryBars.controls(activeCategory,Boolean(grid.querySelector?.('[data-industry-code]')));
+    IndustryBars.hydrate(grid);
+    return;
+  }
   const headers = [...listHead.querySelectorAll("th")];
   headers.forEach((header) => header.classList.toggle("mobile-control-heading", Boolean(header.querySelector("button, select"))));
   const labels = headers.map(mobileHeaderLabel);
@@ -958,7 +969,7 @@ const unavailableCodes = new Set();
 const pendingDigits = new WeakMap();
 
 function waitForMoreDigits(input, resume) {
-  const value = input.value.trim();
+  const value = input.value.trim().normalize('NFKC');
   const prior = pendingDigits.get(input);
   if (prior?.value === value) return !prior.ready;
   if (prior) { clearTimeout(prior.timer); pendingDigits.delete(input); }
@@ -966,24 +977,25 @@ function waitForMoreDigits(input, resume) {
   const item = {value, ready:false};
   item.timer = setTimeout(() => {
     item.ready = true;
-    if (input.value.trim() === value && (input === search || document.activeElement === input)) resume();
+    if (input.value.trim().normalize('NFKC') === value && (input === search || document.activeElement === input)) resume();
   }, 650);
   pendingDigits.set(input,item);
   return true;
 }
 
-function requestCodePage(key) {
+function requestCodePage(key, keyword) {
   const first = window.HomePerformance.first;
-  const id = first.generated_at + '/' + key;
+  const digits = window.HomePerformance.codeNumber(keyword);
+  const id = first.generated_at + '/' + digits;
   if (codeRequests.has(id)) return;
   const relevant = () => catalog?.firstGroups && first.generated_at === catalog.generated_at &&
-    (window.HomePerformance.codeKey(search.value) === key ||
-      (document.activeElement?.id === 'header-fund-search' && window.HomePerformance.codeKey(document.activeElement.value) === key));
-  const request = window.HomePerformance.codePage(key,first,loadHomepageScript).then(page => {
+    (window.HomePerformance.codeNumber(search.value) === digits ||
+      (document.activeElement?.id === 'header-fund-search' && window.HomePerformance.codeNumber(document.activeElement.value) === digits));
+  const request = window.HomePerformance.codePage(key,first,loadHomepageScript,digits).then(page => {
     if (relevant()) adoptHomeDirectory(page);
   }).catch(error => {
     console.warn('代码检索转用完整目录：' + error.message);
-    unavailableCodes.add(id);
+    unavailableCodes.add(first.generated_at + '/' + key);
   }).finally(() => {
     codeRequests.delete(id);
     if (!relevant()) return;
@@ -1011,15 +1023,20 @@ function firstPageForControls() {
   const group = catalog?.firstGroups?.[activeCategory];
   const page = group?.pages?.[filter.value || 'all'];
   if (!page || listView !== 'performance' || lifecyclePoolScope !== 'current' || navDateScope !== 'latest'
-      || sortState.key || classificationRankState.name || ageFilter !== 'all'
-      || fundSizeFilterState !== 'all' || activeEquityProfileFilter !== 'all' || dataFilter !== 'all'
-      || hasJointPerformanceFilters() || (selectedComparisonCodes.size && [...selectedComparisonCodes].some(code=>!funds.some(f=>f.code===code)))) return null;
+      || classificationRankState.name || activeEquityProfileFilter !== 'all' || dataFilter !== 'all'
+      || (selectedComparisonCodes.size && [...selectedComparisonCodes].some(code=>!funds.some(f=>f.code===code)))) return null;
   if (search.value.trim()) {
     const key = window.HomePerformance.codeKey(search.value);
     if (!key || unavailableCodes.has(catalog.generated_at + '/' + key)) return null;
+    const hits = catalog.exactMatches?.get(window.HomePerformance.codeNumber(search.value));
+    if (hits) {
+      const candidates = funds.filter(f=>hits.has(f.code) && (activeCategory==='all' || f.category===activeCategory) && FundLifecycle.currentEligible(f));
+      return {page,group,matches:filteredFunds(candidates)};
+    }
     if (!catalog.codeKeys?.has(key)) return {pendingCode:key};
     return {page,group,matches:filteredFunds()};
   }
+  if (sortState.key || ageFilter !== 'all' || fundSizeFilterState !== 'all' || hasJointPerformanceFilters()) return null;
   if (currentPage > Math.max(1,Math.ceil(page.count / PAGE_SIZE)) || Math.min(currentPage * PAGE_SIZE, page.count) > page.codes.length) return null;
   return {page, group};
 }
@@ -1074,7 +1091,7 @@ function renderFunds(refreshOpenSuggestions = true) {
   if (firstPage?.pendingCode) {
     homeDirectoryRequest = null;
     showPendingDirectory();
-    requestCodePage(firstPage.pendingCode);
+    requestCodePage(firstPage.pendingCode,search.value);
     return;
   }
   if (catalog.firstGroups && !firstPage) { requestHomeScope(activeCategory); return; }
@@ -1184,7 +1201,7 @@ function renderFunds(refreshOpenSuggestions = true) {
   grid.innerHTML = pageItems.length
     ? pageItems.map(fundRow).join("")
     : `<tr><td colspan="${columnCount}" class="empty-state fund-search-empty">没有找到匹配的基金。${searchAll || searchHistory ? `<div class="fund-search-empty-actions">${searchAll}${searchHistory}</div>` : ''}</td></tr>`;
-  prepareMobileFundCards();
+  prepareMobileFundCards(window.matchMedia?.('(max-width:620px)')?.matches ?? true);
   if (openingFocus) grid.querySelector(`tr[data-fund-code="${openingFocus}"] a`)?.focus({preventScroll:true});
   renderPagination(total);
   renderDecisionControls(visible);
@@ -1257,7 +1274,8 @@ function restoreListQuery() {
 function updateSubtypeFilter() {
   const counts = new Map();
   const subtypeOrder = { pure_bond_long: 0, pure_bond_short: 1, primary_bond: 0, secondary_bond: 1 };
-  const firstCounts = catalog?.firstGroups?.[activeCategory]?.subtypes;
+  const first = window.HomePerformance?.first;
+  const firstCounts = (catalog?.firstGroups || (catalog?.homePerformance && first && first.generated_at === catalog.generated_at ? first.groups : null))?.[activeCategory]?.subtypes;
   if (firstCounts && lifecyclePoolScope === 'current') {
     for (const [key,value] of Object.entries(firstCounts)) counts.set(key,value);
   } else categoryFunds().forEach((fund) => counts.set(fund.internal_category, { label: fund.subtype, count: (counts.get(fund.internal_category)?.count || 0) + 1 }));
@@ -1278,7 +1296,9 @@ function updateSubtypeFilter() {
 
 function updateListCopy() {
   const label = CATEGORY_LABELS[activeCategory];
-  const scopeSize = catalog?.firstGroups?.[activeCategory]?.current ?? categoryFunds().length;
+  const first = window.HomePerformance?.first;
+  const counts = catalog?.firstGroups || (catalog?.homePerformance && first && first.generated_at === catalog.generated_at ? first.groups : null);
+  const scopeSize = lifecyclePoolScope === 'current' && counts?.[activeCategory] ? counts[activeCategory].current : categoryFunds().length;
   const title = activeCategory === "all" ? label : `${label}列表`;
   if (dataNotes) dataNotes.hidden = activeCategory !== "all";
   if (dataNotesLink) dataNotesLink.hidden = activeCategory !== "all";
@@ -1310,12 +1330,13 @@ function renderSuggestions(input = search) {
   if (!keyword) return closeSuggestions();
   const codeKey = input !== search && catalog?.firstGroups ? window.HomePerformance.codeKey(keyword) : null;
   if (input !== search && catalog?.firstGroups && waitForMoreDigits(input, () => renderSuggestions(input))) return closeSuggestions();
-  if (codeKey && !catalog.codeKeys?.has(codeKey) && !unavailableCodes.has(catalog.generated_at + '/' + codeKey)) {
+  const hasCode = codeKey && (catalog.codeKeys?.has(codeKey) || catalog.exactMatches?.has(window.HomePerformance.codeNumber(keyword)));
+  if (codeKey && !hasCode && !unavailableCodes.has(catalog.generated_at + '/' + codeKey)) {
     closeSuggestions();
-    requestCodePage(codeKey);
+    requestCodePage(codeKey,keyword);
     return;
   }
-  if (input !== search && catalog?.directoryScope && !catalog.codeKeys?.has(codeKey)) {
+  if (input !== search && catalog?.directoryScope && !hasCode) {
     closeSuggestions();
     requestHomeScope('all', true);
     return;
@@ -1661,7 +1682,10 @@ function initializeCatalog() {
       window.HomePerformance.first = payload;
       return window.HomePerformance.open(payload);
     };
-    const primary = loadHomepageScript('https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/home_first_page.js?v=first-v1', '第一页基金目录', first, {timeout:30000, retry:false});
+    const earlyDirectory = window.homeFirstPageReady;
+    const primary = earlyDirectory
+      ? earlyDirectory.then(first).finally(() => { if (window.homeFirstPageReady === earlyDirectory) delete window.homeFirstPageReady; })
+      : loadHomepageScript('https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/home_first_page.js?v=first-v1', '第一页基金目录', first, {timeout:30000, retry:false});
     catalogLoading = Promise.all([primary, ensureHomepageHelpers()]).then(([value]) => value).catch(error => {
       console.warn('第一页目录切换至完整检索数据：' + error.message);
       const read = () => window.HomePerformance.open(window.FUND_HOME_PERFORMANCE);
@@ -1690,6 +1714,7 @@ function initializeCatalog() {
     const completionNote = document.querySelector("#completed-category-note");
     if (completionNote) completionNote.textContent = `${totalVisible.toLocaleString("zh-CN")}个基金主体`;
     document.querySelectorAll("[data-active-equity-section]").forEach((section) => { section.hidden = true; });
+    for (const [key,value] of window.pendingFundFilters || []) initialListQuery.set(key,value);
     restoreListQuery();
     updateSubtypeFilter();
     if ([...filter.options].some(o=>o.value===initialListQuery.get('subtype'))) filter.value=initialListQuery.get('subtype');
@@ -1711,6 +1736,9 @@ function initializeCatalog() {
 }
 
 initializeCatalog();
+window.matchMedia?.('(max-width:620px)')?.addEventListener?.('change', event => {
+  if (event.matches && catalog) renderFunds();
+});
 window.addEventListener('online', () => {
   if (!catalogPromise && document.querySelector('#retry-fund-catalog')) initializeCatalog();
 });
