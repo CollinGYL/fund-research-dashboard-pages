@@ -64,6 +64,7 @@ let funds = [];
 let catalog = null;
 let legacyFunds = [];
 let analysisFunds = {};
+let jointInputTimer;
 let activeCategory = "all";
 let listPeriodMode = "short";
 let currentPage = 1;
@@ -1069,6 +1070,7 @@ function requestHomeScope(scope, headerSearch = false) {
 }
 
 function renderFunds(refreshOpenSuggestions = true) {
+  if (search.dataset?.fundComposing) return;
   // Preserve a real link until the browser completes its pending click.
   if (window.openingFundPress) {
     window.openingFundPress.resume = () => renderFunds(refreshOpenSuggestions);
@@ -1252,6 +1254,7 @@ function restoreListQuery() {
   if (['1','3','5'].includes(q.get('age'))) ageFilter=q.get('age');
   if (['summary','holdings'].includes(q.get('data'))) dataFilter=q.get('data');
   if (Object.hasOwn(CATEGORY_LABELS,q.get('category')) && !HIDDEN_WEBSITE_CATEGORIES.has(q.get('category'))) activeCategory=q.get('category');
+  if (search.dataset?.fundComposing) searchEditedBeforeCatalog = true;
   if (!searchEditedBeforeCatalog) search.value=(q.get('q')||'').slice(0,200);
   listPeriodMode=q.get('period')==='long'?'long':'short';
   currentPage=Math.max(1,Math.floor(Number(q.get('page'))||1));
@@ -1326,6 +1329,7 @@ function closeSuggestions() {
 }
 
 function renderSuggestions(input = search) {
+  if (input.dataset?.fundComposing) return closeSuggestions();
   const keyword = input.value.trim().toLowerCase();
   if (!keyword) return closeSuggestions();
   const codeKey = input !== search && catalog?.firstGroups ? window.HomePerformance.codeKey(keyword) : null;
@@ -1380,7 +1384,11 @@ function moveSuggestion(direction) {
   else if (bottom > suggestionList.scrollTop + suggestionList.clientHeight) suggestionList.scrollTop = bottom - suggestionList.clientHeight;
 }
 
-search.addEventListener("input", () => {
+search.addEventListener("input", event => {
+  if (event.isComposing || search.dataset?.fundComposing) {
+    if (!suggestionList.hidden) closeSuggestions();
+    return;
+  }
   if (!catalog) searchEditedBeforeCatalog = true;
   currentPage = 1;
   renderFunds(false);
@@ -1908,19 +1916,42 @@ function syncTopScrollbar() {
 document.querySelector('#table-top-scroll').addEventListener('scroll', event => { document.querySelector('.fund-list-wrap').scrollLeft = event.target.scrollLeft; });
 document.querySelector('.fund-list-wrap').addEventListener('scroll', event => { document.querySelector('#table-top-scroll').scrollLeft = event.target.scrollLeft; });
 window.addEventListener('resize', syncTopScrollbar);
+function isJointThreshold(input) {
+  return input.id === 'joint-min-return' || input.id === 'joint-max-drawdown';
+}
+
+function editJointThreshold(input, reportError = false) {
+  const isReturn = input.id === 'joint-min-return';
+  const value = numericFilterValue(input.value);
+  const invalid = input.validity.badInput || (input.value !== '' && value === null) || (!isReturn && value !== null && value < 0);
+  input.setCustomValidity(invalid ? '请输入有效数值；回撤幅度不能为负。' : '');
+  if (invalid) {
+    if (reportError) input.reportValidity();
+    return;
+  }
+  const next = value === null ? '' : String(value);
+  if (next === (isReturn ? minimumReturnFilter : maximumDrawdownFilter)) return;
+  if (isReturn) minimumReturnFilter = next;
+  else maximumDrawdownFilter = next;
+  currentPage = 1;
+  // Leave time to finish a number or move directly to the next threshold.
+  clearTimeout(jointInputTimer);
+  const renderAtInput = listRenderRequest;
+  jointInputTimer = setTimeout(() => {
+    if (listRenderRequest === renderAtInput) renderFunds();
+  }, 200);
+}
+
+document.addEventListener('input', event => {
+  if (!event.isComposing && isJointThreshold(event.target)) editJointThreshold(event.target);
+});
 document.addEventListener('change', event => {
   const target = event.target;
   if (target.id === 'mobile-category') { document.querySelector(`[data-category="${target.value}"]`)?.click(); return; }
   if (target.id === 'mobile-sort') { const [key,metric,direction]=target.value.split(':');sortState={key:key||null,metric:metric||'return',direction:direction||'desc'};classificationRankState.name='';currentPage=1;renderFunds();return; }
   if (target.id === 'joint-filter-period') jointFilterPeriod = target.value;
   else if (target.id === 'joint-size-filter') fundSizeFilterState = target.value;
-  else if (target.id === 'joint-min-return' || target.id === 'joint-max-drawdown') {
-    const value = numericFilterValue(target.value);
-    target.setCustomValidity(target.validity.badInput || target.value !== '' && value === null || target.id === 'joint-max-drawdown' && value !== null && value < 0 ? '请输入有效数值；回撤幅度不能为负。' : '');
-    if (!target.reportValidity()) return;
-    if (target.id === 'joint-min-return') minimumReturnFilter = value === null ? '' : String(value);
-    else maximumDrawdownFilter = value === null ? '' : String(value);
-  }
+  else if (isJointThreshold(target)) { editJointThreshold(target, true); return; }
   else if (target.id === 'page-size') PAGE_SIZE = Number(target.value);
   else if (target.id === 'decision-pool') { lifecyclePoolScope = target.value; updateSubtypeFilter(); updateListCopy(); }
   else if (target.id === 'decision-navdate') {

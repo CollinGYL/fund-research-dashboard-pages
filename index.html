@@ -6,7 +6,7 @@
     <meta name="description" content="覆盖主动权益、纯债、混合债基与转债基金的分类研究看板。" />
     <meta name="robots" content="noindex,nofollow,noarchive,nosnippet,noimageindex" />
     <meta name="referrer" content="no-referrer" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UwqiNGdDGCqb9JYEtvevjsA1I8a0np17xT5s3VhkxeE=' 'sha256-iFMC/MT9/TnM9UN2Mlg/t967tVwXvvpIkiFKZszC8rY=' 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UwqiNGdDGCqb9JYEtvevjsA1I8a0np17xT5s3VhkxeE=' 'sha256-k+bGH4ksx4yPgOVLkiu3ek4Mwa13gV2PT65T9NJyOA4=' 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'" />
     <title>财富产品部-基金研究系统看板</title>
     <link rel="preload" as="script" href="https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/home_first_page.js?v=first-v1">
     <meta name="fund-opening" content="https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/home_opening.js?v=1">
@@ -115,6 +115,23 @@
   // Loading a link here does not execute data or decide that a filter has finished.
   const filterKeys = {'joint-min-return':'minReturn','joint-max-drawdown':'maxDrawdown','joint-filter-period':'filterPeriod','joint-size-filter':'size'};
   const intentQuery = new URLSearchParams(location.search);
+  const pendingSearchCommit = new WeakMap();
+  const isFundSearch = field => field?.id === 'fund-search' || field?.id === 'header-fund-search';
+  document.addEventListener('compositionstart', ({target}) => {
+    if (!isFundSearch(target)) return;
+    pendingSearchCommit.delete(target);
+    target.dataset.fundComposing = 'true';
+  }, true);
+  document.addEventListener('compositionend', ({target}) => {
+    if (!isFundSearch(target)) return;
+    delete target.dataset.fundComposing;
+    // Some input methods send their last input before compositionend, some after.
+    const commit = {};
+    pendingSearchCommit.set(target, commit);
+    setTimeout(() => {
+      if (pendingSearchCommit.get(target) === commit) target.dispatchEvent(new Event('input', {bubbles:true}));
+    }, 0);
+  }, true);
   const pending = window.pendingFundFilters = new Map();
   const hints = window.fundFilterHints = new Map();
   const dataBase = new URL(document.querySelector('meta[name="fund-opening"]').content, location.href);
@@ -142,7 +159,10 @@
   }
   document.addEventListener('input',event=>{
     const el=event.target;
-    if ((el.id==='fund-search'||el.id==='header-fund-search') && !event.isComposing) warmFilter(el);
+    if (isFundSearch(el) && !event.isComposing && !el.dataset.fundComposing) {
+      pendingSearchCommit.delete(el);
+      warmFilter(el);
+    }
     else if (filterKeys[el.id]) {
       if ((typeof catalog==='undefined' || !catalog) && el.validity.valid) pending.set(filterKeys[el.id],el.value);
       if (el.value) warmFilter(null,true);
@@ -184,11 +204,40 @@
       event.target.dataset.editedBeforeApp = 'true';
     }
   }, true);
+  function selectCategoryHeader(category) {
+    const categoryButton = [...document.querySelectorAll('[data-category]')].find(node => node.dataset.category === category);
+    if (categoryButton) {
+      const name = categoryButton.textContent.trim();
+      for (const title of document.querySelectorAll('#workspace-category-title, #fund-list-title')) title.textContent = name;
+      for (const button of document.querySelectorAll('[data-category]')) {
+        button.classList.toggle('active',button === categoryButton);
+        button.setAttribute('aria-selected', String(button === categoryButton));
+        button.tabIndex = button === categoryButton ? 0 : -1;
+      }
+      const mobile = document.querySelector('#mobile-category');
+      if (mobile) mobile.value = category;
+    }
+  }
   function openCategory(category) {
     if (typeof activeCategory !== 'undefined' || !category) return;
     const dest = new URL(location.href);
-    dest.search = category === 'all' ? '' : new URLSearchParams({category}).toString();
-    location.assign(dest);
+    // Keep in-flight scripts and the current directory when a tab is usable before boot.
+    for (const key of ['q','page','subtype','compare','industry','profile','scroll']) {
+      dest.searchParams.delete(key);
+      intentQuery.delete(key);
+    }
+    if (category === 'all') dest.searchParams.delete('category');
+    else dest.searchParams.set('category',category);
+    intentQuery.set('category',category);
+    try { history.replaceState(history.state,'',dest); }
+    catch (_) { location.assign(dest); return; }
+    const input = document.getElementById('fund-search');
+    if (input) { input.value=''; delete input.dataset.editedBeforeApp; }
+    selectCategoryHeader(category);
+    const market = document.getElementById('home-market-research');
+    if (market) market.hidden=true;
+    const count = document.getElementById('search-result-count');
+    if (count) count.textContent='正在加载所选分类的基金…';
   }
   document.addEventListener('click', event => openCategory(event.target.closest?.('button[data-category]')?.dataset.category), true);
   document.addEventListener('change', event => {
@@ -357,18 +406,7 @@
     grid.replaceChildren(items);
     grid.dataset.openingVersion = payload.generated_at;
     if (focused) [...grid.rows].find(row => row.dataset.fundCode === focused)?.querySelector('a')?.focus({preventScroll:true});
-    const categoryButton = [...document.querySelectorAll('[data-category]')].find(node => node.dataset.category === category);
-    if (categoryButton) {
-      const name = categoryButton.textContent.trim();
-      document.querySelector('#workspace-category-title').textContent = name;
-      document.querySelector('#fund-list-title').textContent = name;
-      for (const button of document.querySelectorAll('[data-category]')) {
-        button.classList.toggle('active',button === categoryButton);
-        button.setAttribute('aria-selected', String(button === categoryButton));
-        button.tabIndex = button === categoryButton ? 0 : -1;
-      }
-      document.querySelector('#mobile-category').value = category;
-    }
+    selectCategoryHeader(category);
     status();
   }
   // A short, dated session copy can render during revalidation on a return visit.
@@ -1029,7 +1067,7 @@ body.desktop-home .list-toolbar .decision-view-switch button {
   }}
 </style>
     
-    <script src="desktop-home.js?v=c1a47ade420b" defer></script>
+    <script src="desktop-home.js?v=05ee6d1b51ad" defer></script>
     
     
     

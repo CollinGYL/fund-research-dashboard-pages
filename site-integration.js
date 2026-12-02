@@ -27,7 +27,10 @@
   priorSuggestions(input);
   position();
  };
- quick.addEventListener('input',()=>renderSuggestions(quick));
+ quick.addEventListener('input',event=>{
+  if(event.isComposing || quick.dataset.fundComposing){if(!list.hidden)closeSuggestions();return;}
+  renderSuggestions(quick);
+ });
  quick.addEventListener('focus',()=>renderSuggestions(quick));
  function openHighlighted(e){
   if(e.isComposing || e.keyCode===229 || e.key!=='Enter' || list.hidden) return;

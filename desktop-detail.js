@@ -41,8 +41,8 @@
       link.classList.toggle('active', active);
       if (active) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
-      const destination = new URLSearchParams({category: link.dataset.categoryLink, view: 'portfolio', navDate});
-      const href = `index.html?${destination}#samples`;
+      const destination = new URLSearchParams({category: link.dataset.categoryLink, navDate});
+      const href = `index.html?${destination}`;
       if (link.getAttribute('href') !== href) link.setAttribute('href', href);
     });
     if (category && category !== lastCategory) {
@@ -54,11 +54,7 @@
       if (key === 'navDate' && !validNavScope(saved.get(key))) continue;
       if (saved.has(key)) allowed.set(key, saved.get(key).slice(0, key === 'q' ? 500 : 200));
     }
-    if (!allowed.size) {
-      allowed.set('category', category || 'all');
-      allowed.set('view', 'portfolio');
-
-    }
+    if (!allowed.size) allowed.set('category', category || 'all');
     if (!allowed.has('navDate')) allowed.set('navDate', navDate);
     const href = `index.html?${allowed}${allowed.has('scroll') ? '' : '#samples'}`;
     const back = document.querySelector('#detail-return-list');
