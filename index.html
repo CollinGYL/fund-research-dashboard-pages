@@ -6,7 +6,7 @@
     <meta name="description" content="覆盖主动权益、纯债、混合债基与转债基金的分类研究看板。" />
     <meta name="robots" content="noindex,nofollow,noarchive,nosnippet,noimageindex" />
     <meta name="referrer" content="no-referrer" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UwqiNGdDGCqb9JYEtvevjsA1I8a0np17xT5s3VhkxeE=' 'sha256-8khTRJ4ps2MpeCSWlK7Hpn++DBN6/HDlCmEdHEd1Ggk=' 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UwqiNGdDGCqb9JYEtvevjsA1I8a0np17xT5s3VhkxeE=' 'sha256-iFMC/MT9/TnM9UN2Mlg/t967tVwXvvpIkiFKZszC8rY=' 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'" />
     <title>财富产品部-基金研究系统看板</title>
     <link rel="preload" as="script" href="https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/home_first_page.js?v=first-v1">
     <meta name="fund-opening" content="https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/home_opening.js?v=1">
@@ -132,9 +132,8 @@
     const number = code && period === '1y';
     const file = 'home_'+(number?'code_'+String(Number(code[1].slice(-2))%32).padStart(2,'0'):'filter_'+(Object.hasOwn(files,scope)?files[scope]:'all'))+'.js';
     if (hints.has(file)) return;
-    const version = live?.generated_at || window.FUND_HOME_FIRST_PAGE?.generated_at || window.FUND_HOME_OPENING?.generated_at;
     const url = new URL(file,dataBase);
-    url.searchParams.set('v',version || 'filter-v1');
+    url.searchParams.set('v','filter-v1');
     const link = document.createElement('link');
     link.rel='preload'; link.as='script'; link.href=url.href;
     link.fetchPriority='high';
@@ -1030,7 +1029,7 @@ body.desktop-home .list-toolbar .decision-view-switch button {
   }}
 </style>
     
-    <script src="desktop-home.js?v=839edf01824a" defer></script>
+    <script src="desktop-home.js?v=c1a47ade420b" defer></script>
     
     
     

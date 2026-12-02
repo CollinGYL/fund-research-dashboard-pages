@@ -1627,15 +1627,11 @@ function sliderYearTicks(dates) {
     'convertible-bond':['https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/home_convertible_bond.js', 'FUND_HOME_CONVERTIBLE_BOND'],
   };
   function loadFilterAsset(src, version, label, check, loader, timeout) {
-    const canonical = src+'?v='+encodeURIComponent(version);
-    const hint = root.fundFilterHints?.get(src.split('/').pop());
-    const opts = {timeout,retry:false};
-    if (!hint) return loader(canonical,label,check,opts);
-    // A first interaction may precede receipt of the current directory version.
-    // A stale or failed early response gets one attempt at the versioned URL.
-    const hinted = new URL(hint), expected = new URL(canonical,location.href);
-    if (hinted.origin!==expected.origin || hinted.pathname!==expected.pathname || hinted.search===expected.search) return loader(canonical,label,check,opts);
-    return loader(hint,label,check,opts).catch(()=>loader(canonical,label,check,opts));
+    const options = {timeout,retry:false};
+    // The preload and every visit share the same HTTP cache entry. The reader
+    // checks against the first directory before this data can reach the list.
+    return loader(src+'?v=filter-v1',label,check,options)
+      .catch(()=>loader(src+'?v='+encodeURIComponent(version),label,check,options));
   }
   const requests = new Map();
   function directory(scope, version, loader) {
