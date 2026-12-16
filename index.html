@@ -6,7 +6,7 @@
     <meta name="description" content="覆盖主动权益、纯债、混合债基与转债基金的分类研究看板。" />
     <meta name="robots" content="noindex,nofollow,noarchive,nosnippet,noimageindex" />
     <meta name="referrer" content="no-referrer" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UwqiNGdDGCqb9JYEtvevjsA1I8a0np17xT5s3VhkxeE=' 'sha256-k+bGH4ksx4yPgOVLkiu3ek4Mwa13gV2PT65T9NJyOA4=' 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UwqiNGdDGCqb9JYEtvevjsA1I8a0np17xT5s3VhkxeE=' 'sha256-0p2jpZ8X7ik8v7XWNdmRHZKXy05VEkxqRGDQIvtsjHo=' 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'" />
     <title>财富产品部-基金研究系统看板</title>
     <link rel="preload" as="script" href="https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/home_first_page.js?v=first-v1">
     <meta name="fund-opening" content="https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/home_opening.js?v=1">
@@ -111,7 +111,7 @@
     document.addEventListener('DOMContentLoaded',()=>{if(!deferred() && !hint())cleanup();},{once:true});
   }
   watchHomepageBundle();
-  // Fetch only the directory implied by a real interaction or a filtered bookmark.
+  // Start only the selected category in parallel with the first page, leaving overview and code searches small.
   // Loading a link here does not execute data or decide that a filter has finished.
   const filterKeys = {'joint-min-return':'minReturn','joint-max-drawdown':'maxDrawdown','joint-filter-period':'filterPeriod','joint-size-filter':'size'};
   const intentQuery = new URLSearchParams(location.search);
@@ -135,25 +135,28 @@
   const pending = window.pendingFundFilters = new Map();
   const hints = window.fundFilterHints = new Map();
   const dataBase = new URL(document.querySelector('meta[name="fund-opening"]').content, location.href);
-  function warmFilter(input, joint = false) {
+  function warmFilter(input, joint = false, category = '') {
+    const connection = window.navigator?.connection;
+    if (category && (connection?.saveData || ['slow-2g','2g'].includes(connection?.effectiveType))) return;
     const live = typeof catalog !== 'undefined' ? catalog : null;
-    if (live && !live.firstGroups) return;
+    if (live && !live.firstGroups && (!category || !live.directoryScope || live.directoryScope === category)) return;
     if ((intentQuery.get('view') || 'performance') !== 'performance' || intentQuery.get('pool') === 'history' || !['latest','all',null].includes(intentQuery.get('navDate'))) return;
     const period = document.getElementById('joint-filter-period')?.value || intentQuery.get('filterPeriod') || '1y';
     if (joint && period !== '1y') return;
     const q = (input ? input.value : (document.getElementById('fund-search')?.value || intentQuery.get('q') || '')).trim().normalize('NFKC');
     if (!joint && (!q || /^\d{1,5}$|^\d{6}\.[os]?$/i.test(q))) return;
     const code = /^(\d{6})(?:\.(?:OF|SH|SZ))?$/i.exec(q);
-    const scope = input?.id === 'header-fund-search' ? 'all' : live ? activeCategory : intentQuery.get('category');
+    const scope = category || (input?.id === 'header-fund-search' ? 'all' : live ? activeCategory : intentQuery.get('category'));
     const files = {'active-equity':'active_equity','pure-bond':'pure_bond','hybrid-bond':'hybrid_bond','convertible-bond':'convertible_bond'};
-    const number = code && period === '1y';
+    if (category && !Object.hasOwn(files,category)) return;
+    const number = !category && code && period === '1y';
     const file = 'home_'+(number?'code_'+String(Number(code[1].slice(-2))%32).padStart(2,'0'):'filter_'+(Object.hasOwn(files,scope)?files[scope]:'all'))+'.js';
     if (hints.has(file)) return;
     const url = new URL(file,dataBase);
     url.searchParams.set('v','filter-v1');
     const link = document.createElement('link');
     link.rel='preload'; link.as='script'; link.href=url.href;
-    link.fetchPriority='high';
+    link.fetchPriority=category?'low':'high';
     hints.set(file,link.href);
     document.head.append(link);
   }
@@ -219,7 +222,9 @@
     }
   }
   function openCategory(category) {
-    if (typeof activeCategory !== 'undefined' || !category) return;
+    if (!category) return;
+    warmFilter(null,true,category);
+    if (typeof activeCategory !== 'undefined') return;
     const dest = new URL(location.href);
     // Keep in-flight scripts and the current directory when a tab is usable before boot.
     for (const key of ['q','page','subtype','compare','industry','profile','scroll']) {
@@ -243,6 +248,7 @@
   document.addEventListener('change', event => {
     if (event.target.id === 'mobile-category') openCategory(event.target.value);
   }, true);
+  if (intentQuery.has('category') && !intentQuery.get('q')) warmFilter(null,true,intentQuery.get('category'));
   const query = new URLSearchParams(location.search);
   document.addEventListener('pointerdown', event => {
     const link = event.target.closest?.('[data-opening-row] a');
@@ -467,7 +473,7 @@
 })();
 </script>
 <link rel="stylesheet" href="typography.css?v=8e6069926703">
-    <link rel="preload" as="style" href="desktop-home.css?v=ec8b9ec0a636" fetchpriority="low"><style id="home-screen-style">/* GitHub Pages 静态站点样式 */
+    <link rel="preload" as="style" href="desktop-home.css?v=a1fdd4c3f3a5" fetchpriority="low"><style id="home-screen-style">/* GitHub Pages 静态站点样式 */
 :root {
   --ink: #122235;
   --muted: #67788b;
@@ -583,8 +589,6 @@ footer { display: flex; justify-content: space-between; padding: 24px 5vw; color
 @media (max-width: 620px){.compact-home .category-hub { padding-block: 20px 7px; }
 .compact-home .home-search-box { margin-bottom: 9px; }
 .compact-home .home-search-box input { min-height: 44px; border-radius: 10px; box-shadow: 0 6px 18px rgba(18,43,64,.05); }
-.compact-home .category-tabs { justify-content: start; gap: 5px; padding: 2px 0 5px; }
-.compact-home .category-tabs button { min-height: 35px; padding-inline: 11px; border-radius: 8px; font-size: 11px; }
 .compact-home #samples { padding-block: 16px 48px; }
 .compact-home #samples .section-heading { gap: 4px; margin-bottom: 8px; }
 .compact-home .list-toolbar { margin-bottom: 6px; }
@@ -616,7 +620,6 @@ select { width: 100%; }
 .fund-list-table tbody td strong { font-size: 12px; }
 .fund-list-table tbody td:first-child a strong { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .fund-list-table tbody td small { margin-top: 1px; font-size: 9px; }
-.category-tabs button { min-height: 44px; padding-inline: 13px; }
 footer { gap: 8px; flex-direction: column; }}
 /* Disclosure profiles and audit readability improvements. */
 [hidden] { display: none !important; }
@@ -659,7 +662,6 @@ summary { cursor: pointer; line-height: 1.6; }
 .selected-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
 .selected-filters:empty { display: none; }
 .table-top-scroll { overflow-x: auto; height: 16px; margin-bottom: 3px; }
-.table-top-scroll > div { height: 1px; }
 .compact-home .fund-pagination { justify-content: flex-end; margin: 8px 0; gap: 10px; font-size: 12px; }
 .compact-home:not([data-list-view="complete"]) .fund-list-table { width: 100%; min-width: 1000px; table-layout: fixed; }
 .compact-home:not([data-list-view="complete"]) .fund-list-table th:first-child { width: 26%; }
@@ -675,13 +677,10 @@ summary { cursor: pointer; line-height: 1.6; }
 .compact-home .home-search-box { max-width: none; flex-basis: 100%; }
 .compact-home .home-search-box { flex: 1 1 210px; }
 .compact-home .home-search-box input { font-size: 13px; }
-.compact-home .category-tabs { display: none; }
 .mobile-only-control { display: block; min-height: 40px; padding: 7px; border: 1px solid #cbd8dd; border-radius: 7px; background: #fff; color: #40596b; font-size: 12px; }
 #mobile-category { width: 112px; }
 #mobile-sort { max-width: 132px; }
 .compact-home:not([data-list-view="complete"]) .fund-list-table thead { display: none; }
-.compact-home .category-tabs { flex-basis: 100%; flex-wrap: wrap; }
-.compact-home .category-tabs button { min-height: 38px; padding: 6px 10px; font-size: 12px; }
 .compact-home #samples { padding-top: 10px; }
 .compact-home .list-toolbar { gap: 9px; margin-bottom: 9px; }
 .compact-home .list-toolbar { flex-direction: row; }
@@ -783,6 +782,7 @@ body.workbench.warm-workbench button,body.workbench.warm-workbench select,body.w
 body.workbench.warm-workbench button{cursor:pointer}
 body.workbench.warm-workbench h1,body.workbench.warm-workbench h2,body.workbench.warm-workbench h3{color:#302e29;font-family:"Songti SC","STSong","SimSun",serif;font-weight:600;letter-spacing:.03em}
 body.workbench.warm-workbench h1{font-size:34px;line-height:1.35;max-width:none;margin:0}
+body.workbench.warm-workbench h2{font-size:23px;margin:0}
 body.workbench.warm-workbench p{line-height:1.65}
 body.workbench.warm-workbench .eyebrow{font-size:10px;font-weight:500;letter-spacing:.12em;color:#8c7968;margin:0 0 7px}
 body.workbench.warm-workbench .site-header{height:64px;min-height:64px;padding:0 35px;background:#f8f6f1;border-bottom:1px solid #beb5a4;box-shadow:none;backdrop-filter:none;position:sticky;top:0;z-index:40}
@@ -826,7 +826,6 @@ body.workbench.warm-workbench .brand small{display:none}
 body.workbench.warm-workbench .site-header nav{gap:10px}
 body.workbench.warm-workbench .site-header nav>a:not(:last-child){display:none}
 body.workbench.warm-workbench .research-sidebar{margin:0 16px}
-body.workbench.warm-workbench .category-tabs,body.workbench.warm-workbench .sidebar-links{gap:20px}
 body.workbench.warm-workbench main,body.workbench.warm-workbench main.section-shell{padding:20px 16px 28px;width:100%;margin:0}
 body.workbench.warm-workbench h1,body.workbench.warm-workbench .workspace-intro h1{font-size:28px}
 body.workbench.warm-workbench .workspace-intro>p{display:none}
@@ -874,8 +873,6 @@ body.workbench.warm-workbench button:not(.daily-allocation-row):where(:not([data
 body.workbench.warm-workbench button:is(.active,[aria-pressed="true"]):not(.daily-allocation-row):where(:not([data-nav-series])):not([role="tab"]) {color:#fff!important;background:#b01625!important;border-color:#b01625!important;}
 body.workbench.warm-workbench footer {border-top:1px solid #e3dfd8;color:#625b55;}
 @media(max-width:760px){body.workbench.warm-workbench .site-header{height:56px;min-height:56px}
-body.workbench.warm-workbench .category-tabs{gap:21px}
-body.workbench.warm-workbench :is(.category-tabs button,.fund-tab-nav button){flex-shrink:0;font-size:12px!important;white-space:nowrap}
 body.workbench.warm-workbench .workspace-intro h1,body.workbench.warm-workbench .fund-page-hero h1{font-size:25px}}
 body.desktop-home #notes[hidden],
 body.desktop-home .sidebar-note a[hidden],
@@ -938,6 +935,7 @@ body.compact-home.workbench.desktop-home .list-toolbar button[data-reset-filter]
 body.compact-home.workbench.desktop-home .column-settings {margin-left:auto;align-self:center;flex-shrink:0;}
 body.compact-home.workbench.desktop-home .column-settings > summary {min-height:34px;padding:7px 11px;border:1px solid #b9afa4;border-radius:3px;background:#fff;color:#253247;font-size:12px;line-height:18px;}
 body.compact-home.workbench.desktop-home #table-top-scroll {position:relative;z-index:20;box-sizing:border-box;height:16px;margin:0;overflow-x:auto;overflow-y:hidden;background:#f1eee8;scrollbar-color:auto;}
+body.compact-home.workbench.desktop-home #table-top-scroll[hidden] {display:none;}
 body.compact-home.workbench.desktop-home .fund-list-wrap {position:relative;isolation:isolate;z-index:1;scroll-margin-top:calc(var(--desktop-top-height) + var(--desktop-toolbar-height) + var(--desktop-scrollbar-space,0px) + 12px);}
 body.compact-home.workbench.desktop-home #fund-list-head {position:relative;z-index:5;background:#eee9df;}
 body.compact-home.workbench.desktop-home #fund-list-head th {top:auto;}
@@ -994,6 +992,10 @@ body.compact-home.workbench.desktop-home .pagination-controls {gap:12px;}}
 /* Home list first; shared detail pages retain their own layout. */
 body.desktop-home .home-market-research {margin-top:20px;margin-bottom:20px;border:1px solid #d7cfc4;border-radius:5px;padding:0 16px;background:#fff;}
 body.desktop-home .home-market-research[hidden] {display:none;}
+body.desktop-home .joint-filter-controls {position:relative;flex-shrink:0;font-size:13px;}
+body.desktop-home .joint-filter-controls > summary {cursor:pointer;padding:7px 9px;min-height:34px;box-sizing:border-box;border:1px solid #b9afa4;border-radius:3px;background:#fff;color:#253247;white-space:nowrap;}
+body.desktop-home .joint-filter-controls:not([open]) > .joint-filter-panel {display:none;}
+body.desktop-home .joint-filter-panel {position:absolute;z-index:58;left:0;top:calc(100% + 8px);display:grid;gap:12px;width:340px;max-width:calc(100vw - 40px);box-sizing:border-box;padding:16px;border:1px solid #d7cfc4;border-radius:5px;background:#fff;box-shadow:0 12px 30px #25324720;}
 body.desktop-home :is(.fund-list-table small,.fund-list-table .method-note,#fund-list-description,#fund-list-methodology) {font-size:12px;color:#514a42;line-height:1.55;}
 body.desktop-home .list-status-row {flex-wrap:wrap;}
 body.desktop-home #search-result-count {white-space:normal;font-size:13px;color:#253247;line-height:1.6;}
@@ -1005,7 +1007,13 @@ body.desktop-home #fund-categories .section-heading {margin-bottom:10px;}}
 body.desktop-home #search-result-count {flex-basis:100%;}}
 /* Category market overview stays open above the list; details retain full audit data. */
 body.desktop-home #home-market-research {padding:20px;margin-top:12px;scroll-margin-top:calc(var(--desktop-top-height,100px) + 12px);}
-@media(max-width:760px){body.desktop-home #home-market-research{padding:16px 12px;margin-inline:0;width:100%}}
+body.desktop-home .home-market-heading {display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:1px solid #e4ded4;padding-bottom:14px;}
+body.desktop-home .home-market-heading .eyebrow {margin:0 0 6px;font-size:11px;}
+body.desktop-home .home-market-heading h2 {margin:0;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;font-size:23px;font-weight:500;color:#253247;}
+body.desktop-home .home-market-list-link {flex:none;color:#9c4a3d;font-size:13px;text-decoration:none;border-bottom:1px solid currentColor;padding:6px 0;}
+@media(max-width:760px){body.desktop-home #home-market-research{padding:16px 12px;margin-inline:0;width:100%}
+body.desktop-home .home-market-heading{align-items:flex-start;flex-wrap:wrap;gap:8px}
+body.desktop-home .home-market-heading h2{font-size:20px}}
 @media(min-width:761px){body.desktop-home #samples .table-scroll-hint:not(.has-table-overflow){display:none}}
 body.workbench.warm-workbench .historical-date-note {margin:8px 0;padding:9px 12px;background:#f7f6f2;border-left:3px solid #b98b4f;font-size:12px;line-height:1.7;color:#625b55;}
 @media(max-width:760px){body.desktop-home .fund-table-region {min-width:0;}
@@ -1025,6 +1033,7 @@ body.workbench.warm-workbench .fund-list-table tbody tr:nth-child(even) {backgro
 body.workbench.warm-workbench.desktop-home .site-header nav>a {display:inline-flex;font-size:11px;}
 body.workbench.warm-workbench.desktop-home .site-header nav {gap:12px;}
 body.workbench.warm-workbench.desktop-home :is(#top,#samples,#fund-categories,#bond-market-overview) {scroll-margin-top:calc(var(--desktop-header-height,56px) + var(--desktop-category-height,45px) + 10px);}}
+/* Card layout keeps sorting and size filters in a single scrollable header row. */
 @media (max-width:620px){body.desktop-home #samples .list-toolbar {padding:8px;row-gap:6px;}
 body.desktop-home #samples .decision-view-switch {gap:2px;padding:0;border:0;background:none;box-shadow:none;}
 body.desktop-home #samples .decision-view-switch button {
@@ -1065,9 +1074,16 @@ body.workbench.warm-workbench :is(button,input,select,textarea,svg text){font-fa
 body.desktop-home .list-toolbar .decision-view-switch button {
     width:100%;min-width:0;min-height:42px;white-space:normal;line-height:1.4;
   }}
+@media(max-width:760px){/* On phones the native category picker next to search is the sole category navigation. */
+  body.compact-home.workbench.warm-workbench.desktop-home > .research-sidebar {display:none!important}
+body.compact-home.workbench.warm-workbench.desktop-home .workspace-intro {
+    position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);
+  }
+body.compact-home.workbench.warm-workbench.desktop-home #fund-categories {padding-block:12px;margin-block:0}
+body.compact-home.workbench.warm-workbench.desktop-home #mobile-category {display:block;min-height:44px;font-size:13px}}
 </style>
     
-    <script src="desktop-home.js?v=05ee6d1b51ad" defer></script>
+    <script src="desktop-home.js?v=e93c7bb44d85" defer></script>
     
     
     
@@ -1330,6 +1346,6 @@ body.desktop-home #home-market-research:not(:has(#category-market-content[data-s
   }
   attach();
 })();</script>
-<link id="home-complete-styles" rel="stylesheet" href="desktop-home.css?v=ec8b9ec0a636" media="print" fetchpriority="low">
+<link id="home-complete-styles" rel="stylesheet" href="desktop-home.css?v=a1fdd4c3f3a5" media="print" fetchpriority="low">
 </body>
 </html>

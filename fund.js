@@ -3359,9 +3359,12 @@ function renderResearchOverview(fund, detail, includeChart = true) {
   const tiles = [returnMetric('近1年收益', annual?.cumulative, 2, windowNote),metric('近1年最大回撤',pct(annual?.maxDrawdown,2,false,{preserveSmall:true}),windowNote),metric('合计规模',money(a.net_asset),(a.report_date||'暂无披露')+' · 较上期'+pct(s?.size_change,1,true))];
   if(index) tiles.push(returnMetric('近1年超额收益', relative.excess_returns?.['1y'], 2, '相对跟踪指数'));
   if (index) tiles.push(metric('跟踪误差 / 信息比率', isFiniteValue(relative.tracking_error) && isFiniteValue(relative.information_ratio) ? `${pct(relative.tracking_error, 1)} / ${num(relative.information_ratio, 2)}` : '待计算', fund.tracking_index || '基准行情缺失'));
-  else if (bond) tiles.push(metric('杠杆', isFiniteValue(a.leverage) ? num(a.leverage, 2) + 'x' : '—', `总资产 / 净资产 · ${a.report_date || '暂无披露'}`), metric('最近可得久期', isFiniteValue(fund.duration?.value) ? num(fund.duration.value, 2) + '年' : '—', durationNote));
+  else if (bond) tiles.push(metric('杠杆', isFiniteValue(a.leverage) ? num(a.leverage, 2) + 'x' : '—', `总资产 / 净资产 · ${a.report_date || '暂无披露'}`), metric('披露反推久期', isFiniteValue(fund.duration?.value) ? num(fund.duration.value, 2) + '年' : '—', duration.report_date || '暂无披露'));
+  if (fund.category === 'pure-bond') {
+    tiles.splice(4, 0, '<div class="research-metric" data-model-duration aria-live="polite"><span>模型估计久期</span><strong>—</strong><small>正在读取日度估计…</small></div>');
+  }
   else tiles.push(metric('股票仓位', pct(a.stock_weight, 1), `${a.report_date || '暂无披露'} · 较上期${change(s?.stock_change)}`));
-  const dates = [['净值', p.latest_date], ['资产配置', a.report_date], ['资产公告', a.announcement_date], ...(fund.category === 'pure-bond' ? [] : [['季度前十大股票', s?.top10_date], ['完整股票持仓', s?.full_date]]), ...(bond ? [['久期', fund.duration?.report_date]] : [])];
+  const dates = [['净值', p.latest_date], ['资产配置', a.report_date], ['资产公告', a.announcement_date], ...(fund.category === 'pure-bond' ? [] : [['季度前十大股票', s?.top10_date], ['完整股票持仓', s?.full_date]]), ...(bond ? [['披露反推久期', fund.duration?.report_date]] : [])];
   const recentStock = s?.full_date && s.full_date >= (a.report_date || '');
   const industryText = s?.industry ? `${s.industry} ${pct(s.industry_weight, 1)}（占净值）` : a.stock_weight === 0 ? '无股票持仓 / 不适用' : '无可用完整股票行业披露';
   const signals = [
@@ -3372,11 +3375,12 @@ function renderResearchOverview(fund, detail, includeChart = true) {
   if (fund.category === 'pure-bond') signals.splice(0, signals.length,
     ['债券仓位', `${pct(a.bond_weight, 1)} · 较上期 ${change(s?.bond_change)}`, `${a.report_date || '—'} 对比 ${s?.previous_asset_date || '—'} · 占净值`],
     ['杠杆变化', `${isFiniteValue(a.leverage) ? num(a.leverage, 2) + 'x' : '—'} · 较上期 ${change(s?.leverage_change, 'x')}`, '总资产 / 净资产；重仓券与信用归因见组合透视和对标与归因'],
-    ['最近可得久期', isFiniteValue(fund.duration?.value) ? `${num(fund.duration.value, 2)}年` : '暂无久期', durationNote]);
+    ['披露反推久期', isFiniteValue(fund.duration?.value) ? `${num(fund.duration.value, 2)}年` : '暂无久期', durationNote]);
   else if (['hybrid-bond','convertible-bond'].includes(fund.category)) signals[0] = ['已披露股票与转债仓位', `股票 ${pct(a.stock_weight, 1)} / 转债 ${pct(a.convertible_bond_weight, 1)}`, `${a.report_date || '—'} · 较上期 股票${change(s?.stock_change)} / 转债${change(s?.convertible_bond_change)}`];
-  const risks = [index && !isFiniteValue(relative.tracking_error) ? '跟踪指数行情未补齐，超额、跟踪误差和信息比率待计算。' : '', bond && lag ? `久期比最新资产配置滞后${lag}个季度，采用原报告日期展示。` : '', !recentStock && fund.category !== 'pure-bond' ? '股票披露与配置日期不齐，集中度使用各自披露日期。' : '', '持仓与画像来自公开披露，不是每日真实持仓；规模变化包含市场涨跌，不等于资金净流入。'].filter(Boolean);
+  const risks = [index && !isFiniteValue(relative.tracking_error) ? '跟踪指数行情未补齐，超额、跟踪误差和信息比率待计算。' : '', fund.category === "pure-bond" ? "模型用复权净值和债券指数估计久期。披露久期由报告中的利率敏感性反推。两者口径不同，不能直接用差值判断调仓。" : "", bond && lag ? `披露反推久期比最新资产配置滞后${lag}个季度，采用原报告日期展示。` : '', !recentStock && fund.category !== 'pure-bond' ? '股票披露与配置日期不齐，集中度使用各自披露日期。' : '', '持仓与画像来自公开披露，不是每日真实持仓；规模变化包含市场涨跌，不等于资金净流入。'].filter(Boolean);
   const conclusion = `${fund.subtype || fund.category_label || '基金'}；${isFiniteValue(returnValue) ? `近一年${index ? '超额' : ''}收益${pct(returnValue, 1, true)}` : '完整一年收益或基准数据尚不足'}。${s ? `目前${s.current_drawdown < -1e-8 ? `距可得净值历史高点回撤${pct(s.current_drawdown, 2, false, {preserveSmall:true})}` : '处于可得净值历史高点'}。` : detail.nav_scope?.requested ? '该历史截止日未生成概览摘要。' : '正在核对决策摘要。'}`;
   const content = returnLink+`<div class="research-conclusion"><span>基金概览</span><p>${escapeHTML(conclusion)}</p></div><section class="research-decision-metrics">${tiles.join('')}</section><div class="research-overview-grid"><article class="subpanel research-chart"><div class="subpanel-heading"><h3>净值与回撤</h3><span>区间起点归一 · 悬停查看日期与回撤</span></div>${includeChart ? researchNavPreview(detail) : ""}<p class="method-note">曲线按区间起点归一；<a data-overview-performance href="${escapeHTML(detailRoute(fund.code,{tab:fund.category==='pure-bond'?'perf':'performance'}))}">到业绩表现查看基准对比</a>。历史最大回撤 ${pct(historyStats?.maxDrawdown,2,false,{preserveSmall:true})}（${ddNote}）。近一年同类位置：${escapeHTML(rank)}。</p></article><article class="subpanel research-changes"><h3>最近发生了什么</h3>${signals.map(([title, text, note]) => `<div class="research-signal"><span>${title}</span><strong>${escapeHTML(text)}</strong><small>${escapeHTML(note)}</small></div>`).join('')}${s?.entry_names?.length ? `<p class="method-note">新增重仓：${escapeHTML(s.entry_names.join('、'))}${s.entry_count>s.entry_names.length?`等${s.entry_count}只`:''}。比较相邻两次完整披露名单，不代表实际买入。</p>` : ''}</article></div><details class="research-risk"><summary>数据日期与计算口径</summary><div class="research-freshness" aria-label="各项数据对应日期">${dates.map(([label, date]) => `<span>${label} <b>${escapeHTML(date || (s ? '缓存未记录' : detail.nav_scope?.requested ? '历史摘要未生成' : '摘要同步中'))}</b></span>`).join('')}</div><ul>${risks.map(t => `<li>${escapeHTML(t)}</li>`).join('')}</ul><p>同类位置：按内部基金类别、相同净值截止日、满一年净值历史的至少30个当前产品计算；并列取中秩。仅当前存续截面，不是历史回测。历史画像应在新披露后更新，模型识别须先冻结留档、再用新披露验真。</p></details>`;
+  if (fund.category === 'pure-bond') return `<div class="fund-research-overview duration-overview">${content}</div>`;
   if (convertible) return `<div class="cb-research-overview">${content}</div>`;
   if (['active-equity', 'pure-bond', 'hybrid-bond'].includes(fund.category)) return `<div class="fund-research-overview${bond ? '' : ' fund-research-overview-four'}">${content}</div>`;
   return content;
@@ -3391,7 +3395,13 @@ function refreshResearchOverviewSummary(overview, fund, detail) {
   for (const selector of sections) {
     const current = overview.querySelector(selector);
     const next = template.content.querySelector(selector);
-    if (current && next) current.replaceChildren(...next.childNodes);
+    if (!current || !next) continue;
+    if (selector === ".research-decision-metrics" && fund.category === 'pure-bond') {
+      // Preserve a pending model request and its retry button as the summary arrives.
+      const slot = current.querySelector('[data-model-duration]');
+      if (slot) next.querySelector('[data-model-duration]')?.replaceWith(slot);
+    }
+    current.replaceChildren(...next.childNodes);
   }
 }
 
@@ -3411,6 +3421,50 @@ function foldResearchHistory(scope = page) {
     table.closest('.table-scroll, .table-wrap, .data-table-wrap')?.insertAdjacentElement('beforebegin', button) || table.insertAdjacentElement('beforebegin', button);
     draw(false);
   });
+}
+
+function overviewDurationValue(model, code, cutoff) {
+  // A historical view must never inherit a later estimate, even from a warm cache.
+  const iso = value => typeof value === 'string' && /^\d{4}-\d\d-\d\d$/.test(value);
+  if (!iso(cutoff) || model?.status !== 'ok' || model.code !== code ||
+      !Array.isArray(model.dates) || !Array.isArray(model.duration) ||
+      model.dates.length !== model.duration.length) return null;
+  let latest = null;
+  for (let i = 0; i < model.dates.length; i++) {
+    const date = model.dates[i], value = model.duration[i];
+    if (!iso(date) || (i && date <= model.dates[i - 1])) return null;
+    if (date <= cutoff && Number.isFinite(value)) latest = { date, value };
+  }
+  if (!latest) return null;
+  return { date: latest.date, years: latest.value.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}) };
+}
+
+function bindOverviewDuration(overview, fund, detail) {
+  // Share the same per-fund request with the research tab. Keep NAV and disclosure usable on failure.
+  const load = async () => {
+    const slot = overview.querySelector('[data-model-duration]');
+    if (!slot || !overview.isConnected) return;
+    const note = slot.querySelector('small');
+    note.textContent = '正在读取日度估计…';
+    try {
+      const model = await loadPureBondKalmanDuration(fund.code);
+      if (!model || model.code !== fund.code || !['ok','unavailable'].includes(model.status)) {
+        throw new Error('模型数据缺失或基金代码不符');
+      }
+      const point = overviewDurationValue(model, fund.code, detail.nav?.at(-1)?.[0]);
+      slot.querySelector('strong').textContent = point ? point.years + '年' : '—';
+      note.textContent = point ? point.date + ' · 日度估计' : '该净值日及以前暂无可用估计';
+    } catch (error) {
+      note.textContent = '日度估计加载失败 ';
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.textContent = '重试';
+      retry.title = error.message;
+      retry.addEventListener('click', load, {once:true});
+      note.append(retry);
+    }
+  };
+  void load();
 }
 
 function prepareResearchOverview(fund, detail) {
@@ -3438,6 +3492,7 @@ function prepareResearchOverview(fund, detail) {
     overview.querySelector('[data-summary-retry]')?.addEventListener('click', refreshSummary);
   });
   void refreshSummary();
+  if (fund.category === 'pure-bond') bindOverviewDuration(overview, fund, detail);
   foldResearchHistory();
   const observer = new MutationObserver(records => {
     for(const record of records){
@@ -5751,6 +5806,14 @@ function bindGenericPerformanceChart(points, fundName, benchmarkName, performanc
   draw("all");
 }
 
+function assetConcentration(fund, holdingHistory) {
+  const quarterlyConcentration = (holdingHistory?.quarterly || []).map((period) => ({ report_date: period.report_date, top10_concentration: holdingConcentration(period).top10 }));
+  const latestQuarterly = holdingConcentration(holdingHistory?.quarterly?.at(-1));
+  const latestFull = holdingConcentration(holdingHistory?.full?.at(-1));
+  if (fund.category === "hybrid-bond") return `${quarterlyConcentration.length ? renderMiniLineChart(quarterlyConcentration, [{ key: "top10_concentration", label: "前十大集中度", color: "#0b7774", width: 3 }], "季度前十大持股集中度") : '<p class="empty-copy">暂无季度股票持仓历史。</p>'}`;
+  return `<article class="subpanel"><div class="subpanel-heading"><div><h3>持股重仓集中度</h3><span>季度前十大与半年报/年报完整持仓分别计算</span></div></div><section class="research-metric-grid metric-four">${metric("季度前十大/净资产", pct(latestQuarterly.top10, 1))}${metric("完整披露前十大/净资产", pct(latestFull.top10, 1))}${metric("半年报／年报前20大股票占净值", pct(latestFull.top20, 1))}${metric("前20大以外股票占净值", pct(isFiniteValue(latestFull.total) && isFiniteValue(latestFull.top20) ? Math.max(0, latestFull.total - latestFull.top20) : null, 1))}</section><p class="method-note">季度前十大用于高频跟踪；完整持仓只使用半年报/年报全部披露股票，两者不拼接。</p></article><article class="subpanel chart-subpanel"><div class="subpanel-heading"><div><h3>季度前十大集中度趋势</h3><span>占基金净值</span></div></div>${quarterlyConcentration.length ? renderMiniLineChart(quarterlyConcentration, [{ key: "top10_concentration", label: "前十大集中度", color: "#0b7774", width: 3 }], "季度前十大持仓集中度变化") : '<p class="empty-copy">暂无持仓集中度历史。</p>'}</article>`;
+}
+
 function genericAssetPanel(fund, detail, holdingHistory, kalmanDuration = null) {
   const asset = fund.asset || {};
   const predecessor = FundResearch.predecessorInfo(fund);
@@ -5806,12 +5869,9 @@ function genericAssetPanel(fund, detail, holdingHistory, kalmanDuration = null) 
     : disclosure.display_status === "missing"
     ? `<p class="method-note"><strong>资产数据缺失：</strong>${escapeHTML(disclosure.target_report_date || "最新季度")}源端未披露有效基金级资产数据，不以代表份额或差额伪造。</p>`
     : "";
-  const quarterlyConcentration = (holdingHistory?.quarterly || []).map((period) => ({ report_date: period.report_date, top10_concentration: holdingConcentration(period).top10 }));
-  const latestQuarterly = holdingConcentration(holdingHistory?.quarterly?.at(-1));
-  const latestFull = holdingConcentration(holdingHistory?.full?.at(-1));
   return `
     <div class="panel-intro"><div><p class="eyebrow">ASSET ALLOCATION</p><h2>${active ? "资产配置与持股集中度" : "资产配置、杠杆与久期"}</h2></div><p>${active ? "观察季度资产分布、股票仓位及前十大/完整持仓两套集中度口径。" : "配置为报告期披露快照；杠杆按总资产/净资产计算，久期来自利率敏感性披露。"}</p></div>
-    <section class="fund-page-metrics">${metric("配置报告期", asset.report_date || "—")}${metric("合计规模", money(asset.net_asset))}${active ? `${metric("股票仓位", pct(asset.stock_weight, 1))}${metric("港股仓位", pct(history.at(-1)?.hk_stock_to_nav, 1))}${metric("债券仓位", pct(asset.bond_weight, 1))}${metric("现金仓位", pct(asset.cash_weight, 1))}` : `${metric("杠杆", isFiniteValue(asset.leverage) ? `${num(asset.leverage, 2)}x` : "—", asset.leverage_status === "extreme_reconciled" ? "特殊报告期" : "总资产/净资产")}${metric("久期", isFiniteValue(fund.duration?.value) ? `${num(fund.duration.value, 2)}年` : "—", `${fund.duration?.report_date || '暂无数据'} · ${FundResearch.durationInfo(fund).verification}`)}`}</section>
+    <section class="fund-page-metrics">${metric("配置报告期", asset.report_date || "—")}${metric("合计规模", money(asset.net_asset))}${active ? `${metric("股票仓位", pct(asset.stock_weight, 1))}${metric("港股仓位", pct(history.at(-1)?.hk_stock_to_nav, 1))}${metric("债券仓位", pct(asset.bond_weight, 1))}${metric("现金仓位", pct(asset.cash_weight, 1))}` : `${metric("杠杆", isFiniteValue(asset.leverage) ? `${num(asset.leverage, 2)}x` : "—", asset.leverage_status === "extreme_reconciled" ? "特殊报告期" : "总资产/净资产")}${metric("披露反推久期", isFiniteValue(fund.duration?.value) ? `${num(fund.duration.value, 2)}年` : "—", `${fund.duration?.report_date || '暂无数据'} · ${FundResearch.durationInfo(fund).verification}`)}`}</section>
     ${predecessorNote}
     ${leverageDisclosure}
     ${allocationDisclosure}${sourceDisclosure}
@@ -5828,12 +5888,12 @@ function genericAssetPanel(fund, detail, holdingHistory, kalmanDuration = null) 
     </article>` : ""}
     ${fund.category === "pure-bond" ? genericPureBondKalmanDurationPanel(fund, detail, kalmanDuration) : ""}
     ${fund.category === "hybrid-bond" ? `<div class="research-grid two-column-grid hybrid-bond-asset-trends">
-      <article class="subpanel chart-subpanel" data-hybrid-concentration><div class="subpanel-heading"><div><h3>持股重仓集中度</h3><span>季度前十大合计占净值</span></div></div>${quarterlyConcentration.length ? renderMiniLineChart(quarterlyConcentration, [{ key: "top10_concentration", label: "前十大集中度", color: "#0b7774", width: 3 }], "季度前十大持股集中度") : '<p class="empty-copy">暂无季度股票持仓历史。</p>'}</article>
+      <article class="subpanel chart-subpanel" data-hybrid-concentration><div class="subpanel-heading"><div><h3>持股重仓集中度</h3><span>季度前十大合计占净值</span></div></div><div data-asset-concentration>${holdingHistory ? assetConcentration(fund, holdingHistory) : ""}</div></article>
       <article class="subpanel chart-subpanel" data-hybrid-leverage><div class="subpanel-heading"><div><h3>杠杆演变</h3><span>总资产 / 净资产</span></div></div>${leverageHistory.length ? renderMiniLineChart(leverageHistory, [{ key: "leverage", label: "杠杆率", color: "#17324d", width: 3, format: "multiple" }], "基金杠杆率历史") : '<p class="empty-copy">暂无杠杆历史。</p>'}</article>
       <article class="subpanel chart-subpanel" data-hybrid-stock-trend><div class="subpanel-heading"><div><h3>股票仓位演变</h3><span>占基金净值</span></div></div>${history.length ? renderMiniLineChart(history, [{ key: "stock_to_nav", label: "股票仓位", color: "#c5913d", width: 3 }], "股票仓位历史") : '<p class="empty-copy">暂无股票仓位历史。</p>'}</article>
       <article class="subpanel chart-subpanel"><div class="subpanel-heading"><div><h3>久期时间序列</h3><span>利率敏感性披露反推</span></div></div>${durationHistory.length ? renderMiniLineChart(durationHistory, [{ key: "duration", label: "修正久期", color: "#6f7790", width: 3, format: "years" }], "组合修正久期历史") : '<p class="empty-copy">暂无久期历史。</p>'}</article>
     </div>` : ""}
-    ${active && holdingHistory ? `<article class="subpanel"><div class="subpanel-heading"><div><h3>持股重仓集中度</h3><span>季度前十大与半年报/年报完整持仓分别计算</span></div></div><section class="research-metric-grid metric-four">${metric("季度前十大/净资产", pct(latestQuarterly.top10, 1))}${metric("完整披露前十大/净资产", pct(latestFull.top10, 1))}${metric("半年报／年报前20大股票占净值", pct(latestFull.top20, 1))}${metric("前20大以外股票占净值", pct(isFiniteValue(latestFull.total) && isFiniteValue(latestFull.top20) ? Math.max(0, latestFull.total - latestFull.top20) : null, 1))}</section><p class="method-note">季度前十大用于高频跟踪；完整持仓只使用半年报/年报全部披露股票，两者不拼接。</p></article><article class="subpanel chart-subpanel"><div class="subpanel-heading"><div><h3>季度前十大集中度趋势</h3><span>占基金净值</span></div></div>${quarterlyConcentration.length ? renderMiniLineChart(quarterlyConcentration, [{ key: "top10_concentration", label: "前十大集中度", color: "#0b7774", width: 3 }], "季度前十大持仓集中度变化") : '<p class="empty-copy">暂无持仓集中度历史。</p>'}</article>` : ""}
+    ${active ? `<div data-asset-concentration>${holdingHistory ? assetConcentration(fund, holdingHistory) : ""}</div>` : ""}
     <article class="subpanel" data-latest-asset-list><div class="subpanel-heading"><div><h3>最新资产分布</h3><span>按净资产比例；超过100%可能来自杠杆</span></div></div>${renderBarList(allocation)}</article>
     <article class="subpanel" data-asset-history-table><div class="subpanel-heading"><div><h3>${active ? "季度资产配置轨迹" : "历史配置、杠杆与久期"}</h3><span>${active ? '全部可得报告期' : '最近二十个报告期'}</span></div></div>${active ? renderTable(["报告期", "合计规模", "股票", "港股", "债券", "基金投资", "现金", "公告日"], history.slice().reverse().map((item) => [phaseDate(item.report_date), money(item.net_asset), pct(item.stock_to_nav, 1), pct(item.hk_stock_to_nav, 1), pct(item.bond_to_nav, 1), pct(item.fund_to_nav, 1), pct(item.cash_to_nav, 1), item.announcement_date || "—"]), "", 8) : renderTable(["报告期", "合计规模", "股票", "债券", "基金投资", "现金", "转债", "杠杆", "久期"], history.slice(-20).reverse().map((item) => { const duration = (detail?.duration_history || []).find((value) => value.date === item.report_date); return [phaseDate(item.report_date), money(item.net_asset), pct(item.stock_to_nav, 1), pct(item.bond_to_nav, 1), pct(item.fund_to_nav, 1), pct(item.cash_to_nav, 1), pct(item.convertible_bond_to_nav, 1), isFiniteValue(item.leverage) ? `${num(item.leverage, 2)}x` : "—", isFiniteValue(duration?.duration) ? `${num(duration.duration, 2)}年` : "—"]; }), "", 8)}</article>`;
 }
@@ -6849,7 +6909,7 @@ function createGenericTabLoader(fund, detail) {
     const target = document.querySelector(`[data-panel="${id}"]`);
     if (!target) return;
     if (id === "selection" && fund.category === "hybrid-bond") {
-      return await window.FundSelection.mount(target, { currentCode: fund.code, version: DASHBOARD_DATA_VERSION, loader: loadDataScript });
+      return await window.FundSelection.mount(target, { currentCode: fund.code, currentNavDate: fund.performance?.latest_date, version: DASHBOARD_DATA_VERSION, loader: loadDataScript });
     }
     if (id === "original") {
       target.innerHTML = bondOriginalResearchPanel(fund);
@@ -6912,19 +6972,45 @@ function createGenericTabLoader(fund, detail) {
       return;
     }
     if (id === "assets") {
-      const [, holdingHistory, kalmanDuration] = await Promise.all([
-        fund.category === "pure-bond" ? commonBenchmarks() : Promise.resolve(),
-        ["active-equity", "hybrid-bond"].includes(fund.category) ? holdings() : Promise.resolve(null),
-        fund.category === "pure-bond" ? pureBondDuration() : Promise.resolve(null),
-      ]);
-      const equity = await BondEquityFusion.load(fund, detail);
-      const assetContent = genericAssetPanel(fund, detail, holdingHistory, kalmanDuration);
-      const financingContent = BondEquityFusion.allocationPanel(equity);
-      target.innerHTML = fund.category === "hybrid-bond" ? assetContent + (financingContent ? '<details class="bc-legacy-details"><summary>股、债与融资披露</summary>' + financingContent + '</details>' : '') : financingContent + assetContent;
+      const pure = fund.category === "pure-bond";
+      const equity = ["active-equity", "hybrid-bond"].includes(fund.category);
+      const [kalmanDuration] = pure ? await Promise.all([pureBondDuration(), commonBenchmarks()]) : [];
+      // The allocation series comes from the already validated detail. Supplementary
+      // stock statistics and financing must never delay or replace the main chart.
+      target.innerHTML = genericAssetPanel(fund, detail, null, kalmanDuration);
       const assetHistory = displayAssetHistory(detail?.asset_history || []).map((item) => ({ report_date: item.date, stock_to_nav: item.stock, bond_to_nav: item.bond, cash_to_nav: item.cash, fund_to_nav: item.fund, other_to_nav: item.other, buyback_sale_to_nav: item.buyback_sale, version_count:item.version_count, version_source:item.version_source, leverage: item.leverage }));
       if (assetHistory.length) bindAssetAllocationChart(assetHistory);
       bindPureBondTripleAxisCharts();
       bindMiniLineCharts();
+
+      const fill = (slot, label, request, render) => {
+        if (!slot) return;
+        const retry = async () => {
+          slot.innerHTML = '<p class="method-note" role="status">正在加载' + label + '…</p>';
+          try {
+            const data = await request();
+            if (!slot.isConnected) return;
+            slot.innerHTML = render(data);
+            bindMiniLineCharts();
+          } catch (error) {
+            slot.innerHTML = '<p role="alert" class="method-note">' + label + '加载失败。' + escapeHTML(error.message) + ' <button type="button">重试</button></p>';
+            slot.querySelector('button').addEventListener('click', retry, {once:true});
+          }
+        };
+        void retry();
+      };
+      if (equity) fill(target.querySelector('[data-asset-concentration]'), '持股集中度',
+        () => loadGenericHoldingHistory(fund.code, false),
+        history => assetConcentration(fund, history));
+      if (BondEquityFusion.has(fund.code)) {
+        target.insertAdjacentHTML('beforeend','<div data-asset-financing></div>');
+        fill(target.querySelector('[data-asset-financing]'), '股债融资披露',
+          () => BondEquityFusion.load(fund, detail), data => {
+            const content = BondEquityFusion.allocationPanel(data);
+            return content && fund.category === 'hybrid-bond'
+              ? '<details class="bc-legacy-details"><summary>股、债与融资披露</summary>' + content + '</details>' : content;
+          });
+      }
       return;
     }
     if (id === "bonds") {
@@ -7051,7 +7137,7 @@ function createGenericTabLoader(fund, detail) {
       target.dataset.hasResult = 'true';
       if (complete !== false) loadedTabs.add(id);
       else target.querySelector("[data-tab-data-retry]")?.addEventListener("click", () => loadTab(id));
-      if(complete!==false&&['assets','industries','holdings','rebalancing'].includes(id)){
+      if(complete!==false&&['industries','holdings','rebalancing'].includes(id)){
         const raw=window.FUND_HOLDING_HISTORY?.[fund.code];
         const missing=[...new Set([raw?.q?.at(-1)?.d,raw?.f?.at(-1)?.d].filter(d=>d&&!window.FUND_HOLDING_CHARACTERISTICS?.[d]))];
         if(missing.length){
@@ -7357,7 +7443,7 @@ function renderPureBondReferenceFund(fund, detail, currentDuration) {
   document.body.classList.remove("pure-bond-reference-page");
   const tabs = GENERIC_TABS["pure-bond"];
   const content = Object.fromEntries(tabs.map(([id, label]) => [id, genericTabLoadingPanel(label)]));
-  const overviewMetrics = `${returnMetric("近1年收益", fundPerformanceValue(fund, "1y", "returns"), 1)}${returnMetric("近3年收益", fundPerformanceValue(fund, "3y", "returns"), 1)}${metric("近1年最大回撤", pct(fundPerformanceValue(fund, "1y", "drawdowns"), 2, false, {preserveSmall:true}))}${metric("最新杠杆", isFiniteValue(fund.asset?.leverage) ? `${num(fund.asset.leverage, 2)}x` : "—")}${metric("最新久期", isFiniteValue(fund.duration?.value) ? `${num(fund.duration.value, 2)}年` : "—")}`;
+  const overviewMetrics = `${returnMetric("近1年收益", fundPerformanceValue(fund, "1y", "returns"), 1)}${returnMetric("近3年收益", fundPerformanceValue(fund, "3y", "returns"), 1)}${metric("近1年最大回撤", pct(fundPerformanceValue(fund, "1y", "drawdowns"), 2, false, {preserveSmall:true}))}${metric("最新杠杆", isFiniteValue(fund.asset?.leverage) ? `${num(fund.asset.leverage, 2)}x` : "—")}${metric("披露反推久期", isFiniteValue(fund.duration?.value) ? `${num(fund.duration.value, 2)}年` : "—")}`;
   page.innerHTML = `
     <a class="back-link" href="index.html#samples">← 返回基金列表</a>
     <section class="fund-page-hero"><div><p class="eyebrow">${escapeHTML(fund.code)} · ${escapeHTML(fund.category_label)}</p><h1>${escapeHTML(FundResearch.portfolioName?.(fund) || fund.name)}</h1>${sharePresentationNote(fund)}<p class="fund-page-summary">${escapeHTML(fund.subtype)} · ${escapeHTML(fund.fund_company || "")}</p><div class="tag-row"><span class="tag">全量基金目录</span></div></div><dl class="hero-facts"><div><dt>现任经理</dt><dd>${escapeHTML((fund.manager || []).join("、") || "—")}</dd></div><div><dt>合计规模</dt><dd>${money(fund.asset?.net_asset)}</dd></div><div><dt>净值截止</dt><dd>${escapeHTML(fund.performance?.latest_date || "—")}</dd></div></dl></section>
@@ -7692,7 +7778,7 @@ function renderGenericFund(fund, detail, pureBondDuration = null) {
   const relativeMetrics = window.INDEX_ENHANCED_METRICS?.funds?.[fund.code] || fund.relative_metrics || {};
   const overviewMetrics = (() => {
     if (fund.category === "index-enhanced") return `${metric("近1年超额", pct(relativeMetrics.excess_returns?.["1y"], 1, true))}${metric("近3年超额", pct(relativeMetrics.excess_returns?.["3y"], 1, true))}${metric("近1年超额回撤", pct(relativeMetrics.excess_drawdowns?.["1y"], 2, false, {preserveSmall:true}))}${metric("跟踪误差", pct(relativeMetrics.tracking_error, 1))}${metric("信息比率", num(relativeMetrics.information_ratio, 2))}`;
-    if (fund.category === "pure-bond") return `${returnMetric("近1年收益", fundPerformanceValue(fund, "1y", "returns"), 1)}${returnMetric("近3年收益", fundPerformanceValue(fund, "3y", "returns"), 1)}${metric("近1年最大回撤", pct(fundPerformanceValue(fund, "1y", "drawdowns"), 2, false, {preserveSmall:true}))}${metric("最新杠杆", isFiniteValue(fund.asset?.leverage) ? `${num(fund.asset.leverage, 2)}x` : "—")}${metric("最新久期", isFiniteValue(fund.duration?.value) ? `${num(fund.duration.value, 2)}年` : "—")}`;
+    if (fund.category === "pure-bond") return `${returnMetric("近1年收益", fundPerformanceValue(fund, "1y", "returns"), 1)}${returnMetric("近3年收益", fundPerformanceValue(fund, "3y", "returns"), 1)}${metric("近1年最大回撤", pct(fundPerformanceValue(fund, "1y", "drawdowns"), 2, false, {preserveSmall:true}))}${metric("最新杠杆", isFiniteValue(fund.asset?.leverage) ? `${num(fund.asset.leverage, 2)}x` : "—")}${metric("披露反推久期", isFiniteValue(fund.duration?.value) ? `${num(fund.duration.value, 2)}年` : "—")}`;
     if (["hybrid-bond", "convertible-bond"].includes(fund.category)) return `${returnMetric("近1年收益", fundPerformanceValue(fund, "1y", "returns"), 1)}${returnMetric("近3年收益", fundPerformanceValue(fund, "3y", "returns"), 1)}${metric("近1年最大回撤", pct(fundPerformanceValue(fund, "1y", "drawdowns"), 2, false, {preserveSmall:true}))}${metric("最新股票仓位", pct(fund.asset?.stock_weight, 1))}${metric("最新转债仓位", pct(fund.asset?.convertible_bond_weight, 1))}`;
     return `${returnMetric("近1年收益", fundPerformanceValue(fund, "1y", "returns"), 1)}${returnMetric("近3年收益", fundPerformanceValue(fund, "3y", "returns"), 1)}${metric("近1年最大回撤", pct(fundPerformanceValue(fund, "1y", "drawdowns"), 2, false, {preserveSmall:true}))}${metric("最新股票仓位", pct(fund.asset?.stock_weight, 1))}${metric("持仓分析", "按需加载", tabLabels.holdings || "持股分析")}`;
   })();
@@ -7883,9 +7969,10 @@ function hydrateHoldingPeriodCharacteristics(period) {
   return period;
 }
 
-function loadGenericHoldingHistory(code) {
+function loadGenericHoldingHistory(code, withCharacteristics = true) {
   const loadCharacteristics = (raw) => {
     if (!raw || !((Array.isArray(raw.q) && Array.isArray(raw.f)) || (Array.isArray(raw.quarterly) && Array.isArray(raw.full)))) throw new Error(`${code} 持仓资料尚未同步就绪，请重试`);
+    if (!withCharacteristics) return normalizeGenericHoldingHistory(raw);
     const latestDates = [raw?.q?.at(-1)?.d, raw?.f?.at(-1)?.d].filter(Boolean);
     return loadHoldingCharacteristicDates(latestDates).then(results=>{
       const history=normalizeGenericHoldingHistory(raw);

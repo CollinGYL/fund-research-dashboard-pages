@@ -185,8 +185,9 @@ function renderHistoricalNote(visible) {
 }
 
 function escapeHtml(value) {
-  return String(value ?? "")
-    .replaceAll("&", "&amp;")
+  const text = String(value ?? "");
+  if (!/[&<>"']/.test(text)) return text;
+  return text.replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
@@ -226,15 +227,19 @@ function matchesFundSize(fund) {
 }
 
 function numericFilterValue(value) {
-  if (!['number','string'].includes(typeof value) || String(value).trim() === '') return null;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string' || value.trim() === '') return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
 }
 function hasJointPerformanceFilters() { return minimumReturnFilter !== '' || maximumDrawdownFilter !== ''; }
-function matchesJointPerformance(fund) {
+function matchesJointPerformance(fund, thresholds = {}) {
   if (minimumReturnFilter === '' && maximumDrawdownFilter === '') return true;
-  const minReturn = numericFilterValue(minimumReturnFilter), maxDrawdown = numericFilterValue(maximumDrawdownFilter);
-  const compactAnnual = typeof catalog !== 'undefined' && catalog?.homePerformance && jointFilterPeriod === '1y' && !isHistoricalDate();
+  // Parse the user's thresholds once per pass, not for every candidate fund.
+  const {minReturn, maxDrawdown, compactAnnual} = thresholds.values ??= {
+    minReturn:numericFilterValue(minimumReturnFilter), maxDrawdown:numericFilterValue(maximumDrawdownFilter),
+    compactAnnual:typeof catalog !== 'undefined' && catalog?.homePerformance && jointFilterPeriod === '1y' && !isHistoricalDate()
+  };
   const value = metric => numericFilterValue(compactAnnual
     ? fund.performance?.[metric === 'return' ? 'returns' : 'drawdowns']?.['1y']
     : performanceMetric(fund, jointFilterPeriod, metric));
@@ -721,6 +726,7 @@ function filteredFunds(candidates = categoryFunds()) {
   const keyword = search.value.trim().toLowerCase();
   const subtype = filter.value;
   const cutoff = ageFilter !== 'all' && chosenNavDate() ? new Date(chosenNavDate()) : null;
+  const thresholds = {};
   const visible = candidates.filter(fund => {
     if (!matchesNavDate(fund) || (subtype !== 'all' && fund.internal_category !== subtype)
         || !matchesFundSize(fund) || !matchesActiveEquityProfile(fund)) return false;
@@ -733,7 +739,7 @@ function filteredFunds(candidates = categoryFunds()) {
       const summary = decisionSummary(fund);
       if (dataFilter === 'summary' ? !summary : !(fund.asset?.report_date && summary?.full_date && summary.full_date >= fund.asset.report_date)) return false;
     }
-    return matchesJointPerformance(fund);
+    return matchesJointPerformance(fund, thresholds);
   });
   const classificationSort = activeCategory === 'active-equity' && classificationRankState.name;
   if (!classificationSort && (!sortState.key || isHistoricalDate() && navSortKey() && !historicalSortReady(visible))) return visible;
@@ -1051,6 +1057,16 @@ function showPendingDirectory() {
   document.querySelector('#fund-pagination-top')?.replaceChildren();
 }
 
+// Decode the already hinted packet while the user fills the two fields. Keep the
+// visible directory untouched until the normal version-checked render adopts it.
+document.addEventListener('toggle', ({target}) => {
+  if (!target.open || !target.classList?.contains('joint-filter-controls') || !catalog?.firstGroups ||
+      listView !== 'performance' || jointFilterPeriod !== '1y' || isHistoricalDate() ||
+      window.HomePerformance.codeKey(search.value)) return;
+  window.HomePerformance.directory(activeCategory, catalog.generated_at, loadHomepageScript)
+    .catch(error => console.warn('筛选目录预读失败，将在筛选时重试：' + error.message));
+}, true);
+
 function requestHomeScope(scope, headerSearch = false) {
   if (!headerSearch) showPendingDirectory();
   if (fullCatalogError || fullCatalogRequest) { expandPerformanceCatalog(); return; }
@@ -1160,7 +1176,7 @@ function renderFunds(refreshOpenSuggestions = true) {
   let visible;
   if (firstPage?.matches) visible = firstPage.matches;
   else if (firstPage) {
-    const byCode = new Map(funds.map(fund => [fund.code,fund]));
+    const byCode = fundCodeIndex();
     visible = firstPage.page.codes.map(code => byCode.get(code));
   } else visible = filteredFunds();
   const total = firstPage?.matches?.length ?? firstPage?.page.count ?? visible.length;
@@ -1934,12 +1950,12 @@ function editJointThreshold(input, reportError = false) {
   if (isReturn) minimumReturnFilter = next;
   else maximumDrawdownFilter = next;
   currentPage = 1;
-  // Leave time to finish a number or move directly to the next threshold.
+  // Allow Tab into the next empty field without rebuilding the table mid-keystroke.
   clearTimeout(jointInputTimer);
   const renderAtInput = listRenderRequest;
   jointInputTimer = setTimeout(() => {
     if (listRenderRequest === renderAtInput) renderFunds();
-  }, 200);
+  }, isReturn && maximumDrawdownFilter === '' ? 350 : 160);
 }
 
 document.addEventListener('input', event => {
@@ -2115,6 +2131,16 @@ function updateViewPanels(){
     .then(()=>renderFunds()).catch(e=>{viewMetricsError=e;const status=document.querySelector('#view-metrics-status');if(status){status.hidden=false;status.innerHTML=`${escapeHtml(e.message)} <button type="button" data-view-metrics-retry>重试</button>`;status.querySelector('button').addEventListener('click',()=>{viewMetricsError=null;viewMetricsPromise=null;status.hidden=true;updateViewPanels();});}});
 }
 
+let indexedFunds, indexByCode;
+function fundCodeIndex() {
+  if (funds !== indexedFunds) {
+    indexByCode = new Map();
+    for (const fund of funds) indexByCode.set(fund.code,fund);
+    indexedFunds = funds;
+  }
+  return indexByCode;
+}
+
 function bindFundComparisonSelection() {
   const toolbar=document.querySelector('#pagination-comparison-slot');if(!toolbar)return;
   if(activeCategory==='all'){
@@ -2123,9 +2149,10 @@ function bindFundComparisonSelection() {
     grid.querySelectorAll('.fund-compare-select').forEach(label=>label.remove());
     saveListQuery();return;
   }
+  const byCode = fundCodeIndex();
   let group = null;
   for (const code of selectedComparisonCodes) {
-    const fund=funds.find(item=>item.code===code);
+    const fund=byCode.get(code);
     const candidate=FundLifecycle.comparisonGroup(fund);
     if(fund?.category!==activeCategory || !candidate || (group && candidate!==group) || !FundLifecycle.currentCompareEligible(code)) {
       selectedComparisonCodes.delete(code);
@@ -2141,7 +2168,7 @@ function bindFundComparisonSelection() {
   saveListQuery();
   const box=toolbar.querySelector('[data-list-compare]');box.hidden=!selectedComparisonCodes.size;
   const run=box.querySelector('[data-list-compare-run]');run.disabled=selectedComparisonCodes.size<2;run.textContent=`比较已选（${selectedComparisonCodes.size}）`;
-  box.querySelector('[data-list-compare-status]').textContent=[...selectedComparisonCodes].map(code=>funds.find(f=>f.code===code)?.name||code).join('、')+(selectedComparisonCodes.size===1?' · 再选一只同类基金':'');
+  box.querySelector('[data-list-compare-status]').textContent=[...selectedComparisonCodes].map(code=>byCode.get(code)?.name||code).join('、')+(selectedComparisonCodes.size===1?' · 再选一只同类基金':'');
   grid.querySelectorAll('tr[data-fund-code]').forEach(row=>{
     let input=row.querySelector('[data-compare-select]');
     if(!input){
@@ -2151,7 +2178,7 @@ function bindFundComparisonSelection() {
       input.addEventListener('change',()=>{if(input.checked&&selectedComparisonCodes.size<4)selectedComparisonCodes.add(row.dataset.fundCode);else selectedComparisonCodes.delete(row.dataset.fundCode);bindFundComparisonSelection();});
     }
     const fundLink = row.querySelector('a[href^="fund.html?"]');
-    const fund = funds.find(item => item.code === row.dataset.fundCode);
+    const fund = byCode.get(row.dataset.fundCode);
     if (fundLink && fund) fundLink.href = fundHref(fund);
     const candidate=FundLifecycle.comparisonGroup(fund);
     input.checked=selectedComparisonCodes.has(row.dataset.fundCode);

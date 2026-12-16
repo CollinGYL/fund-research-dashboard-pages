@@ -3901,6 +3901,46 @@ body.workbench.warm-workbench :is(.pb-scope .method-note,.pb-scope .subpanel-hea
   .list-compare-actions [data-list-compare-status] {grid-column:1 / -1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:#54493e;}
 }
 
+/* Keep the as-of date and the estimation method legible across categories. */
+body.workbench.warm-workbench #fund-page :is(.research-metric, .research-signal) > :is(small,span),
+body.workbench.warm-workbench #fund-page :is(.research-freshness,.research-overview-grid .method-note) {
+  color:#60564c;
+  font-size:13px;
+  line-height:1.6;
+  overflow-wrap:anywhere;
+}
+body.workbench.warm-workbench #fund-page .duration-overview .research-decision-metrics {
+  grid-template-columns:repeat(6,minmax(0,1fr));
+}
+body.workbench.warm-workbench #fund-page .duration-overview .research-decision-metrics > .research-metric {
+  grid-column:auto;
+  padding-inline:14px;
+  border-right:1px solid #ded9ce;
+}
+body.workbench.warm-workbench #fund-page .duration-overview .research-decision-metrics > .research-metric:last-child {border-right:0}
+@media(max-width:1280px) {
+  body.workbench.warm-workbench #fund-page .duration-overview .research-decision-metrics {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    row-gap:18px;
+  }
+}
+@media(min-width:761px) and (max-width:1280px) {
+  body.workbench.warm-workbench #fund-page .duration-overview .research-decision-metrics > .research-metric:nth-child(3) {border-right:0}
+}
+@media(max-width:760px) {
+  body.workbench.warm-workbench #fund-page .duration-overview .research-decision-metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.workbench.warm-workbench #fund-page .duration-overview .research-decision-metrics > .research-metric:nth-child(even) {border-right:0}
+  body.workbench.warm-workbench #fund-page .research-decision-metrics > .research-metric {padding-inline:10px}
+  body.workbench.warm-workbench #fund-page .research-decision-metrics > .research-metric > strong {font-size:clamp(20px,5.8vw,25px)}
+  /* On phones the native category picker next to search is the sole category navigation. */
+  body.compact-home.workbench.warm-workbench.desktop-home > .research-sidebar {display:none!important}
+  body.compact-home.workbench.warm-workbench.desktop-home .workspace-intro {
+    position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);
+  }
+  body.compact-home.workbench.warm-workbench.desktop-home #fund-categories {padding-block:12px;margin-block:0}
+  body.compact-home.workbench.warm-workbench.desktop-home #mobile-category {display:block;min-height:44px;font-size:13px}
+}
+
 .bap-section{padding:18px;border:1px solid #e2e5e8;border-radius:5px;background:#fff;margin:18px 0;min-width:0}.bap-section h3{margin:0 0 12px;font-size:17px}.bap-note{font-size:12px;line-height:1.8;color:#6d757e;margin:12px 0}.bap-table{overflow-x:auto;max-width:100%}.bap-table table{border-collapse:collapse;width:100%;font-size:12px;line-height:1.65}.bap-table th,.bap-table td{padding:9px 10px;border-bottom:1px solid #e3e7e9;text-align:right;white-space:nowrap}.bap-table th:first-child,.bap-table td:first-child{text-align:left}.bap-section label{font-size:12px;display:inline-flex;gap:8px;align-items:center;margin:8px 10px 8px 0}.bap-section select,.bap-section input,.bap-section button{max-width:100%;padding:6px 8px;border:1px solid #d9dfe4;border-radius:4px;color:inherit;background:#fff}.bap-controls{display:flex;gap:7px;flex-wrap:wrap;align-items:center}.bap-controls button{cursor:pointer}.bap-chart{width:100%;max-height:280px;display:block;overflow:visible;margin:14px 0}.bap-chart text{font-size:11px;fill:#77818b}.bap-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;margin:12px 0}@media(max-width:600px){.bap-section{padding:12px}.bap-section label{display:flex}.bap-chart{min-width:270px}.bap-controls{display:grid;grid-template-columns:1fr 1fr}.bap-controls label{display:flex;flex-wrap:wrap;margin:4px}.bap-controls input{width:135px}}
 
 .bap-market-switch{display:flex;gap:8px;margin:14px 0}.bap-section{border-color:#e3dfd8;border-radius:4px;padding:16px;margin:14px 0}.bap-section h3{font-size:15px}.bap-note{color:#625b55;line-height:1.55;margin:8px 0}.bap-market-switch button{padding:7px 12px}.bap-section .bap-controls{margin:8px 0}.bap-section .bap-table th,.bap-section .bap-table td{padding:6px 8px}

@@ -267,7 +267,23 @@
     if(id==='funds'){host.innerHTML=frozenNote();return;}
     await base(id);host.insertAdjacentHTML('afterbegin',frozenNote());return;
    }
-   const p=withAssetVersions(await load(fund),detail);
+   // The base allocation and the optional disclosure package have independent inputs.
+   if(id==='assets'){
+    await base(id);
+    if(host.querySelector('[data-tab-data-retry]'))return false;
+    host.querySelector('[data-asset-supplement]')?.remove();
+    host.insertAdjacentHTML('beforeend','<div data-asset-supplement role="status">正在载入债券专题明细…</div>');
+   }
+   let p;
+   try{p=withAssetVersions(await load(fund),detail);}
+   catch(error){
+    if(id!=='assets')throw error;
+    const status=host.querySelector('[data-asset-supplement]');
+    status.innerHTML=note('资产配置仍可查看。债券专题明细加载失败：'+error.message)+'<button type="button" class="button" data-bc-retry>重试专题明细</button>';
+    status.querySelector('button').addEventListener('click',()=>loader(id));
+    return false;
+   }
+   if(id==='assets')host.querySelector('[data-asset-supplement]')?.remove();
    if(id==='funds'){
     const current=p;
     host.innerHTML='<div data-bap-own-funds></div>';const ready=root.BondAdvancedUI&&await root.BondAdvancedUI.mount(host.querySelector('[data-bap-own-funds]'),'ownFunds',fund.code);if(!ready)host.insertAdjacentHTML('afterbegin','<div data-bc-own-fallback>'+fundPanel(current)+'</div>');return;
@@ -282,7 +298,7 @@
      finally{busy=false;}
     });bind(host,p);return;
    }
-   await base(id);
+   if(id!=='assets')await base(id);
    if(host.querySelector('[data-tab-data-retry]'))return false;
    if(id==='assets'){
      if(fund.category==='hybrid-bond')enhancePortfolioAssets(host,p);

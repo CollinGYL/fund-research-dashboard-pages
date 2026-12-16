@@ -106,7 +106,7 @@
       </div><div data-comparison-dates class="comparison-dates"></div><div data-comparison-summaries class="comparison-summaries"></div>
       <div data-comparison-legend class="comparison-legend"></div><div data-comparison-chart class="comparison-chart-scroll"></div>
       <p class="method-note comparison-group-note">每组依次列出主／对窗口只数与收益中位数。相同涨幅不拆组，五组人数可能不等；点柱形可看该组基金。</p>
-      <details class="comparison-quality"><summary>样本与计算口径</summary><div data-comparison-quality></div><p>两个窗口独立选取可比基金、独立排序，不取强制交集。期初、期末均取相应起止日的现有估计；净值或久期端点缺失则排除，不向前补值。</p><p>${esc(data.history_scope)}；各窗口结束日为 ${esc(data.date)}。自然日目标落在非交易日时，统一取之前最近的估计交易日。期初值为历史序列读数，历史修订采用当前缓存版本。</p><p>收益为期末复权净值／期初复权净值−1；组内久期按所选平均数或中位数汇总，秩相关使用相同有效样本。样本未按基金规模筛选。</p></details>
+      <details class="comparison-quality"><summary>样本与计算口径</summary><div data-comparison-quality></div><p>两个窗口独立选取可比基金、独立排序，不取强制交集。期初、期末均取相应起止日的现有估计；净值或久期端点缺失则排除，不向前补值。</p><p>${esc(data.history_scope)}；各窗口结束日为 ${esc(data.date)}。自然日口径下，月、年区间从目标日前一个交易日收盘算起，周区间回推 7 天或 14 天，遇休市向前取最近交易日。期初值为历史序列读数，历史修订采用当前缓存版本。</p><p>收益为期末复权净值／期初复权净值−1；组内久期按所选平均数或中位数汇总，秩相关使用相同有效样本。样本未按基金规模筛选。</p></details>
       <details class="comparison-details"><summary>基金明细</summary><div class="comparison-detail-controls"><label>窗口<select data-detail-window aria-label="明细窗口"><option value="0">主窗口</option><option value="1">对比窗口</option></select></label><label>分组<select data-detail-group aria-label="明细涨幅分组">${names.map((n,i)=>`<option value="${i}">${n}</option>`).join('')}</select></label></div><div data-comparison-table></div></details>`;
     let results=[], labels=[], selectedWindows=[], page=0;
     const q=s=>host.querySelector(s), value=key=>q('[data-comparison-'+key+']').value;

@@ -133,12 +133,36 @@ function toggleSelectionSector(key){
 function resetSelectionCategories(){selectionHidden.clear();const body=$id('selectionBody');if(body)body.innerHTML=selectionBody();}
 function searchSelectionFunds(query){selectionQuery=query;selectionPicked=null;hideTT();refreshSelectionPlot();}
 function clearSelectionSearch(){selectionQuery="";selectionPicked=null;const input=$id('selectionSearch');if(input)input.value="";hideTT();refreshSelectionPlot();}
+function selectionDates(lib){
+ const m=lib.meta, recent=m.recent_coverage||[], latest=recent.at(-1);
+ const notes=['<b>共同截止日 '+esc(m.asof)+'</b>'];
+ if(options.currentNavDate>m.nav_source_last){
+  notes.push('本基金净值已至 '+esc(options.currentNavDate)+'，优选数据尚未同步');
+ }
+ if(m.nav_source_last>m.asof || options.currentNavDate>m.nav_source_last){
+  notes.push('优选最新净值 '+esc(m.nav_source_last));
+ }
+ if(m.calendar_last<m.nav_source_last) notes.push('交易日历截至 '+esc(m.calendar_last));
+ let detail='';
+ if(latest && latest.dt>m.asof){
+  const gaps=[];
+  for(const [key,name] of Object.entries(lib.sectors)){
+   const required=Math.ceil(.95*Math.max(...recent.map(row=>row.counts[key])));
+   const count=latest.counts[key];
+   if(count<required)gaps.push(esc(name)+' '+Number(count)+' / '+required+' 只');
+  }
+  if(gaps.length){
+   notes.push(gaps.length+' 类未达到共同日期要求');
+   detail='<details><summary>查看 '+esc(latest.dt)+' 覆盖缺口</summary>实际 / 所需产品数（各类近 126 个交易日峰值的 95%）<br>'+gaps.join('<br>')+'</details>';
+  }
+ }
+ return '<div class="selection-data-note">'+notes.join(' · ')+detail+'</div>';
+}
 function renderFundSelection(d){
  const lib=library;if(!lib)return sub("基金优选","六类基金",'<p class="method-note">尚未加载基金优选数据，请稍后重试。</p>');
- const m=lib.meta;
  return '<p class="tab-lead">六类基金的收益与波动，可按区间、类别或名称筛选。</p>'+
- sub("年化收益率—年化波动率","固定代表份额 · 不合并不同份额净值",'<div id="selectionBody">'+selectionBody()+'</div>')+
- '<div class="selection-data-note"><b>共同截止日 '+m.asof+'</b> · 最新净值日期 '+m.nav_source_last+'。不同类别数据更新进度不同，使用共同日期。</div>';
+ selectionDates(lib)+
+ sub("年化收益率—年化波动率","固定代表份额 · 不合并不同份额净值",'<div id="selectionBody">'+selectionBody()+'</div>');
 }
 
  host.classList.add('fund-selection');

@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-02T10:26:45+08:00",
+  "generatedAt": "2026-12-16T14:44:19+08:00",
   "source": "dist/web_release/frontend",
   "dataOrigin": "https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com",
   "frontendFiles": {
     "app.js": {
-      "size": 139716,
-      "sha256": "a6212e153f30bd219309b1a94dbd5e9e0dba32a754a95874c88cc8da30cf9ba6"
+      "size": 140949,
+      "sha256": "916d9ad00578f799346b50ce5f120386ff42ebb6c467ba1c3eba6a2f2827f589"
     },
     "bond-cb-fusion.css": {
       "size": 3819,
@@ -17,12 +17,12 @@
       "sha256": "23aa58b75154db624c261ee9e58f17742ff0e31aee3f26c3d93a4360a499d2c7"
     },
     "bond-complete.css": {
-      "size": 407123,
-      "sha256": "b566d015e21cdb947fe9ec9cb21000b6b52fc553335873bb01f9387406478575"
+      "size": 409496,
+      "sha256": "efe17fb9a81a29b2800e08064ad8276a234c2f912353f3d177394fd36bc479d4"
     },
     "bond-complete.js": {
-      "size": 40388,
-      "sha256": "e76080a6757df8071ec2ccc8799ca9b1c789b441f1829672cc6780eef1cafc25"
+      "size": 41277,
+      "sha256": "d2b7770e49da6dac1dc00b08060131de6b9e1b0ec097d880e9a325b4e1209992"
     },
     "bond-visual-details.js": {
       "size": 18147,
@@ -41,8 +41,8 @@
       "sha256": "f46423b1649aa088633a2999478ebbcbb7acbbf3ee232ce12a75c47e5ff87c50"
     },
     "fund-selection.js": {
-      "size": 18734,
-      "sha256": "79b73f263840cb7c36dcf428c6b4ab1948ff91ac68c96a1bf1d6e1e189d7fddf"
+      "size": 19770,
+      "sha256": "2e09356cf49debe63ec9d6a6bf0d5aad690f5f97947b00a243a9c39ca9a45de2"
     },
     "fund-selection.css": {
       "size": 4992,
@@ -73,8 +73,8 @@
       "sha256": "89bbb2816ab8a902163a9d8fe1b25d99aedce161726c168bb36fa86b9818c522"
     },
     "bond-market-comparison.js": {
-      "size": 15581,
-      "sha256": "1988206a24e71f6b1b065a8d2d38471fa0ea9dc277d85a46a990b48e26910d2b"
+      "size": 15651,
+      "sha256": "b37219f4417adfd6b1f9a5238cee62e7cec2cafc55ac07010aaec45711cdb9e8"
     },
     "bond-market-fusion.js": {
       "size": 6299,
@@ -102,7 +102,7 @@
     },
     "compare.html": {
       "size": 8901,
-      "sha256": "813e99438cf1056b01e08d1dadaaff1be6889eab673dae4055c983bcac877076"
+      "sha256": "01eca3767a879e466bfdf823da2e0b0647c095bc149052ddce41e0442fa3d1d4"
     },
     "compare.js": {
       "size": 21640,
@@ -121,12 +121,12 @@
       "sha256": "151654337c26f8672e16014c5cbd84cc96cd69b0625935667ad018d85c992c47"
     },
     "desktop-home.css": {
-      "size": 390534,
-      "sha256": "ec8b9ec0a63613ea924b1945f058f36b933bc19857e8a1d025ac0e123d168348"
+      "size": 392907,
+      "sha256": "a1fdd4c3f3a575653c502e43858361f47d079d78c3091561dc5546d4957317c9"
     },
     "desktop-home.js": {
-      "size": 369618,
-      "sha256": "05ee6d1b51ad72259153562905a4e230fdf8edad554d8c173057c6a5d7fafea9"
+      "size": 371056,
+      "sha256": "e93c7bb44d85a6a52fac61b3512ffef8a20c496158776672ce6c63b22a8a38f7"
     },
     "desktop-nav.js": {
       "size": 11139,
@@ -142,15 +142,15 @@
     },
     "fund.html": {
       "size": 5751,
-      "sha256": "8f999567149a179b5139b941a4eba641c940f2019732e3af63f8edec96c97c7f"
+      "sha256": "73790acdb1f2b46d15348181de398117377f5f5326327b4a97296c14c4bb6811"
     },
     "fund.js": {
-      "size": 703671,
-      "sha256": "014e5d66b9c13ac6939ee43e947d80653e5e26fadb1a2e2ce65a9eb775caf632"
+      "size": 708476,
+      "sha256": "0855bcad9b1804e27ed113e34811cfbe871cb93df2bee60a64c1d11f641a7399"
     },
     "index.html": {
-      "size": 93120,
-      "sha256": "7437525c254119c47600af7820dfaba6e62f76757afb3995a93f8283ef41fb6c"
+      "size": 95113,
+      "sha256": "ef8753e249024156548ca1b88b6fea31c10e76016085a4e9196d637ba7986463"
     },
     "industry-bars.js": {
       "size": 7632,
@@ -189,8 +189,8 @@
       "sha256": "331ea9090db0c9f6f597bd9840fd5b171830f6e0b3ba1cb24dfa91f0c95aedc1"
     },
     "site-integration.css": {
-      "size": 58199,
-      "sha256": "022764ad698b1691544684f7216a1d83b84b2e32e2841c189f36be38fb042644"
+      "size": 60572,
+      "sha256": "e903ee21821041116442df7241ad4ff456678f2c0d87ed26bb06ef93aacb3c85"
     },
     "site-integration.js": {
       "size": 7587,
@@ -213,8 +213,8 @@
       "sha256": "b79847a78436ee674750cc3989914b2d864d62f1734efb030e342594b4a5ef0a"
     },
     "category-market.js": {
-      "size": 50517,
-      "sha256": "8857992be9152a96e3447dc4ff55b430999c15a713f5615e011cd4b74355795f"
+      "size": 50652,
+      "sha256": "12aac3cfe17d95b2956db211781607cbf63f17f2c8801758a85f038a6f1403a0"
     },
     "bond-advanced-pack.js": {
       "size": 29592,

@@ -628,7 +628,7 @@ function sliderYearTicks(dates) {
       </div><div data-comparison-dates class="comparison-dates"></div><div data-comparison-summaries class="comparison-summaries"></div>
       <div data-comparison-legend class="comparison-legend"></div><div data-comparison-chart class="comparison-chart-scroll"></div>
       <p class="method-note comparison-group-note">每组依次列出主／对窗口只数与收益中位数。相同涨幅不拆组，五组人数可能不等；点柱形可看该组基金。</p>
-      <details class="comparison-quality"><summary>样本与计算口径</summary><div data-comparison-quality></div><p>两个窗口独立选取可比基金、独立排序，不取强制交集。期初、期末均取相应起止日的现有估计；净值或久期端点缺失则排除，不向前补值。</p><p>${esc(data.history_scope)}；各窗口结束日为 ${esc(data.date)}。自然日目标落在非交易日时，统一取之前最近的估计交易日。期初值为历史序列读数，历史修订采用当前缓存版本。</p><p>收益为期末复权净值／期初复权净值−1；组内久期按所选平均数或中位数汇总，秩相关使用相同有效样本。样本未按基金规模筛选。</p></details>
+      <details class="comparison-quality"><summary>样本与计算口径</summary><div data-comparison-quality></div><p>两个窗口独立选取可比基金、独立排序，不取强制交集。期初、期末均取相应起止日的现有估计；净值或久期端点缺失则排除，不向前补值。</p><p>${esc(data.history_scope)}；各窗口结束日为 ${esc(data.date)}。自然日口径下，月、年区间从目标日前一个交易日收盘算起，周区间回推 7 天或 14 天，遇休市向前取最近交易日。期初值为历史序列读数，历史修订采用当前缓存版本。</p><p>收益为期末复权净值／期初复权净值−1；组内久期按所选平均数或中位数汇总，秩相关使用相同有效样本。样本未按基金规模筛选。</p></details>
       <details class="comparison-details"><summary>基金明细</summary><div class="comparison-detail-controls"><label>窗口<select data-detail-window aria-label="明细窗口"><option value="0">主窗口</option><option value="1">对比窗口</option></select></label><label>分组<select data-detail-group aria-label="明细涨幅分组">${names.map((n,i)=>`<option value="${i}">${n}</option>`).join('')}</select></label></div><div data-comparison-table></div></details>`;
     let results=[], labels=[], selectedWindows=[], page=0;
     const q=s=>host.querySelector(s), value=key=>q('[data-comparison-'+key+']').value;
@@ -2005,7 +2005,7 @@ function modelOverview(){
    note('久期越长，利率变动对净值的影响通常越大。数值来自每日净值模型，缺少规模或任一端估算的基金不参与均值。')+backtest);
 }
 function methods(){
- return `<details><summary>数据来源、样本与计算方法</summary><p class="detailscopy">目录截至 ${data.asof}。同类收益使用列表当前可见且有效的代表份额，按产品 ID 去重。区间首尾都要有本基金的有效复权净值，缺一天即排除，不按零收益补齐。各基金等权，当前名单回看，含存续偏差。分组按收益从高到低均分五组，同收益按代码排序；中间六成显示第20与第80百分位。</p><p class="detailscopy">市场使用本站行情缓存。股票指数为价格涨跌，普通债为财富回报；恒生指数按港元。行业按历史中信一级行业归属，逐日对有复权行情的 A 股等权后复利。季报行业统计仅覆盖披露重仓股，以基金净资产为分母；已披露组内按基金等权。本窗口权益重仓报告期 ${w().period}，债券基金仓位报告期 ${w().bondPeriod}。按期初已公告或已入库数据统计。持仓、市场行情与净值均来自本项目，股票仓位只在适用的分组研究中出现。</p></details>`;
+ return `<details><summary>数据来源、样本与计算方法</summary><p class="detailscopy">目录截至 ${data.asof}。同类收益使用列表当前可见且有效的代表份额，按产品 ID 去重。近一月、近三月按日历回推，取对应日期前一个交易日收盘为起点，计入对应日的涨跌。基金、指数和行业共用图上标注的起止日。基金任一端缺少有效复权净值时不纳入分组。各基金等权，当前名单回看，含存续偏差。分组按收益从高到低均分五组，同收益按代码排序；中间六成显示第20与第80百分位。</p><p class="detailscopy">市场使用本站行情缓存。股票指数为价格涨跌，普通债为财富回报；恒生指数按港元。行业按历史中信一级行业归属，逐日对有复权行情的 A 股等权后复利。季报行业统计仅覆盖披露重仓股，以基金净资产为分母；已披露组内按基金等权。本窗口权益重仓报告期 ${w().period}，债券基金仓位报告期 ${w().bondPeriod}。按期初已公告或已入库数据统计。持仓、市场行情与净值均来自本项目，股票仓位只在适用的分组研究中出现。</p></details>`;
 }
 function draw(){
  const d=w(); if(k==='equity'&&!industry)industry=focusIndustry();
@@ -2308,8 +2308,9 @@ function renderHistoricalNote(visible) {
 }
 
 function escapeHtml(value) {
-  return String(value ?? "")
-    .replaceAll("&", "&amp;")
+  const text = String(value ?? "");
+  if (!/[&<>"']/.test(text)) return text;
+  return text.replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
@@ -2349,15 +2350,19 @@ function matchesFundSize(fund) {
 }
 
 function numericFilterValue(value) {
-  if (!['number','string'].includes(typeof value) || String(value).trim() === '') return null;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string' || value.trim() === '') return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
 }
 function hasJointPerformanceFilters() { return minimumReturnFilter !== '' || maximumDrawdownFilter !== ''; }
-function matchesJointPerformance(fund) {
+function matchesJointPerformance(fund, thresholds = {}) {
   if (minimumReturnFilter === '' && maximumDrawdownFilter === '') return true;
-  const minReturn = numericFilterValue(minimumReturnFilter), maxDrawdown = numericFilterValue(maximumDrawdownFilter);
-  const compactAnnual = typeof catalog !== 'undefined' && catalog?.homePerformance && jointFilterPeriod === '1y' && !isHistoricalDate();
+  // Parse the user's thresholds once per pass, not for every candidate fund.
+  const {minReturn, maxDrawdown, compactAnnual} = thresholds.values ??= {
+    minReturn:numericFilterValue(minimumReturnFilter), maxDrawdown:numericFilterValue(maximumDrawdownFilter),
+    compactAnnual:typeof catalog !== 'undefined' && catalog?.homePerformance && jointFilterPeriod === '1y' && !isHistoricalDate()
+  };
   const value = metric => numericFilterValue(compactAnnual
     ? fund.performance?.[metric === 'return' ? 'returns' : 'drawdowns']?.['1y']
     : performanceMetric(fund, jointFilterPeriod, metric));
@@ -2844,6 +2849,7 @@ function filteredFunds(candidates = categoryFunds()) {
   const keyword = search.value.trim().toLowerCase();
   const subtype = filter.value;
   const cutoff = ageFilter !== 'all' && chosenNavDate() ? new Date(chosenNavDate()) : null;
+  const thresholds = {};
   const visible = candidates.filter(fund => {
     if (!matchesNavDate(fund) || (subtype !== 'all' && fund.internal_category !== subtype)
         || !matchesFundSize(fund) || !matchesActiveEquityProfile(fund)) return false;
@@ -2856,7 +2862,7 @@ function filteredFunds(candidates = categoryFunds()) {
       const summary = decisionSummary(fund);
       if (dataFilter === 'summary' ? !summary : !(fund.asset?.report_date && summary?.full_date && summary.full_date >= fund.asset.report_date)) return false;
     }
-    return matchesJointPerformance(fund);
+    return matchesJointPerformance(fund, thresholds);
   });
   const classificationSort = activeCategory === 'active-equity' && classificationRankState.name;
   if (!classificationSort && (!sortState.key || isHistoricalDate() && navSortKey() && !historicalSortReady(visible))) return visible;
@@ -3174,6 +3180,16 @@ function showPendingDirectory() {
   document.querySelector('#fund-pagination-top')?.replaceChildren();
 }
 
+// Decode the already hinted packet while the user fills the two fields. Keep the
+// visible directory untouched until the normal version-checked render adopts it.
+document.addEventListener('toggle', ({target}) => {
+  if (!target.open || !target.classList?.contains('joint-filter-controls') || !catalog?.firstGroups ||
+      listView !== 'performance' || jointFilterPeriod !== '1y' || isHistoricalDate() ||
+      window.HomePerformance.codeKey(search.value)) return;
+  window.HomePerformance.directory(activeCategory, catalog.generated_at, loadHomepageScript)
+    .catch(error => console.warn('筛选目录预读失败，将在筛选时重试：' + error.message));
+}, true);
+
 function requestHomeScope(scope, headerSearch = false) {
   if (!headerSearch) showPendingDirectory();
   if (fullCatalogError || fullCatalogRequest) { expandPerformanceCatalog(); return; }
@@ -3283,7 +3299,7 @@ function renderFunds(refreshOpenSuggestions = true) {
   let visible;
   if (firstPage?.matches) visible = firstPage.matches;
   else if (firstPage) {
-    const byCode = new Map(funds.map(fund => [fund.code,fund]));
+    const byCode = fundCodeIndex();
     visible = firstPage.page.codes.map(code => byCode.get(code));
   } else visible = filteredFunds();
   const total = firstPage?.matches?.length ?? firstPage?.page.count ?? visible.length;
@@ -4057,12 +4073,12 @@ function editJointThreshold(input, reportError = false) {
   if (isReturn) minimumReturnFilter = next;
   else maximumDrawdownFilter = next;
   currentPage = 1;
-  // Leave time to finish a number or move directly to the next threshold.
+  // Allow Tab into the next empty field without rebuilding the table mid-keystroke.
   clearTimeout(jointInputTimer);
   const renderAtInput = listRenderRequest;
   jointInputTimer = setTimeout(() => {
     if (listRenderRequest === renderAtInput) renderFunds();
-  }, 200);
+  }, isReturn && maximumDrawdownFilter === '' ? 350 : 160);
 }
 
 document.addEventListener('input', event => {
@@ -4238,6 +4254,16 @@ function updateViewPanels(){
     .then(()=>renderFunds()).catch(e=>{viewMetricsError=e;const status=document.querySelector('#view-metrics-status');if(status){status.hidden=false;status.innerHTML=`${escapeHtml(e.message)} <button type="button" data-view-metrics-retry>重试</button>`;status.querySelector('button').addEventListener('click',()=>{viewMetricsError=null;viewMetricsPromise=null;status.hidden=true;updateViewPanels();});}});
 }
 
+let indexedFunds, indexByCode;
+function fundCodeIndex() {
+  if (funds !== indexedFunds) {
+    indexByCode = new Map();
+    for (const fund of funds) indexByCode.set(fund.code,fund);
+    indexedFunds = funds;
+  }
+  return indexByCode;
+}
+
 function bindFundComparisonSelection() {
   const toolbar=document.querySelector('#pagination-comparison-slot');if(!toolbar)return;
   if(activeCategory==='all'){
@@ -4246,9 +4272,10 @@ function bindFundComparisonSelection() {
     grid.querySelectorAll('.fund-compare-select').forEach(label=>label.remove());
     saveListQuery();return;
   }
+  const byCode = fundCodeIndex();
   let group = null;
   for (const code of selectedComparisonCodes) {
-    const fund=funds.find(item=>item.code===code);
+    const fund=byCode.get(code);
     const candidate=FundLifecycle.comparisonGroup(fund);
     if(fund?.category!==activeCategory || !candidate || (group && candidate!==group) || !FundLifecycle.currentCompareEligible(code)) {
       selectedComparisonCodes.delete(code);
@@ -4264,7 +4291,7 @@ function bindFundComparisonSelection() {
   saveListQuery();
   const box=toolbar.querySelector('[data-list-compare]');box.hidden=!selectedComparisonCodes.size;
   const run=box.querySelector('[data-list-compare-run]');run.disabled=selectedComparisonCodes.size<2;run.textContent=`比较已选（${selectedComparisonCodes.size}）`;
-  box.querySelector('[data-list-compare-status]').textContent=[...selectedComparisonCodes].map(code=>funds.find(f=>f.code===code)?.name||code).join('、')+(selectedComparisonCodes.size===1?' · 再选一只同类基金':'');
+  box.querySelector('[data-list-compare-status]').textContent=[...selectedComparisonCodes].map(code=>byCode.get(code)?.name||code).join('、')+(selectedComparisonCodes.size===1?' · 再选一只同类基金':'');
   grid.querySelectorAll('tr[data-fund-code]').forEach(row=>{
     let input=row.querySelector('[data-compare-select]');
     if(!input){
@@ -4274,7 +4301,7 @@ function bindFundComparisonSelection() {
       input.addEventListener('change',()=>{if(input.checked&&selectedComparisonCodes.size<4)selectedComparisonCodes.add(row.dataset.fundCode);else selectedComparisonCodes.delete(row.dataset.fundCode);bindFundComparisonSelection();});
     }
     const fundLink = row.querySelector('a[href^="fund.html?"]');
-    const fund = funds.find(item => item.code === row.dataset.fundCode);
+    const fund = byCode.get(row.dataset.fundCode);
     if (fundLink && fund) fundLink.href = fundHref(fund);
     const candidate=FundLifecycle.comparisonGroup(fund);
     input.checked=selectedComparisonCodes.has(row.dataset.fundCode);
