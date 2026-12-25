@@ -92,10 +92,10 @@
   const high=ordered.slice(0,limit),highCodes=new Set(high.map(x=>root.FundLifecycle?.canonicalCode(x.code)||x.code));
   const low=ordered.slice().reverse().filter(x=>!highCodes.has(root.FundLifecycle?.canonicalCode(x.code)||x.code)).slice(0,limit);
   const grid=(title,rows)=>section(title,table(['基金','相关系数','共同有效日'],rows.map(x=>[`<a href="${esc(typeof detailRoute==='function'?detailRoute(x.code):'fund.html?code='+encodeURIComponent(x.code))}">${esc(x.name)}</a><small>${esc(x.code)}</small>`,num(x.correlation),finite(x.observations)?String(x.observations):'—'])));
-  return note(`区间 ${w.start} 至 ${w.end}；同类池${w.pool_size}个组合，有效比较${w.n_valid_peers}个；每对至少${w.min_observations}个共同有效日。日收益仍裁切在±10%，缺净值不前填。高低榜不重复列同一产品；小样本不足时保留空位。`)+grid('相关性最高的同类基金',high)+grid('相关性最低的同类基金',low);
+  return note(`区间 ${w.start} 至 ${w.end} · 比较池共 ${w.pool_size} 个组合，${w.n_valid_peers} 个达到共同样本要求。每对至少 ${w.min_observations} 日，缺失不补。高低榜不重复列同一产品。`)+grid('相关性最高的基金',high)+grid('相关性最低的基金',low);
  }
 
- function correlationPanel(p){return section('同类基金相关性',note('一级和二级债同池，转债基金独立池；同组合的不同份额已合并，剔除自身。各基金使用实际净值截止日。')+`<label class="bc-control">区间<select data-bc-window>${Object.entries(windows).map(([k,v])=>`<option value="${k}"${k==='1y'?' selected':''}>${v}</option>`).join('')}</select></label><div data-bc-correlation>${correlationOutput(p,'1y')}</div>`);}
+ function correlationPanel(p){return section('日收益相关性',note('本栏将一级和二级债基放在同一个比较池中，转债基金单独比较。份额按组合合并，剔除自身。')+`<label class="bc-control">区间<select data-bc-window>${Object.entries(windows).map(([k,v])=>`<option value="${k}"${k==='1y'?' selected':''}>${v}</option>`).join('')}</select></label><div data-bc-correlation>${correlationOutput(p,'1y')}</div>`);}
  function fundPanel(p){const rows=root.FundResearch.selectReportVersions(p.fund_investment||[]),latest=rows.at(-1);return section('基金与ETF投资',latest?note(`资产配置报告期 ${latest.date}，基金投资占净资产 ${pct(latest.fund)}。${latest.fund===0?'该资产表明确为零，不能据此推断整个历史没有投资。':finite(latest.fund)?'资产表有基金投资，具体持有的子基金/ETF明细尚待补齐。':'资产表基金投资字段缺失，不能判断为零。'}`):note('暂无可用基金投资资产表。'))+`<details class="bc-legacy-details"><summary>基金投资历史（${rows.length}期）</summary>${table(['报告期','基金投资/占净值'],rows.slice().reverse().map(x=>[esc(x.date),pct(x.fund)]))}</details>`+note('本板块仅展示本基金自身投资。其他FOF持有本基金的数据属于相反方向，不混入这里。');}
  const portfolioGroups=[['stock','股票','#bc554a'],['fixed','固定收益','#0a7c78'],['fund','基金','#c69a4b'],['cash','现金','#102c45'],['other_total','其他资产','#89989e']];
  function portfolioRows(periods,basis='composition'){
@@ -289,14 +289,10 @@
     host.innerHTML='<div data-bap-own-funds></div>';const ready=root.BondAdvancedUI&&await root.BondAdvancedUI.mount(host.querySelector('[data-bap-own-funds]'),'ownFunds',fund.code);if(!ready)host.insertAdjacentHTML('afterbegin','<div data-bc-own-fallback>'+fundPanel(current)+'</div>');return;
    }
    if(id==='correlation'){
-    host.innerHTML=correlationPanel(p)+'<details class="bc-legacy-details"><summary>既有基金与代表指数相关性（原统计口径）</summary><div data-bc-market-correlation></div></details>';
-    const fold=host.querySelector('.bc-legacy-details'),output=host.querySelector('[data-bc-market-correlation]');let ready=false,busy=false;
-    fold.addEventListener('toggle',async()=>{
-     if(!fold.open||ready||busy)return;busy=true;output.innerHTML=note('正在加载代表指数与原口径比较…');
-     try{const errors=await loadCorrelationPanelData(fund);output.innerHTML=genericCorrelationPanel(fund,errors);bindGenericCorrelation(fund);ready=!errors.correlation;}
-     catch(e){output.innerHTML=note('原口径相关性暂未加载：'+e.message+'。折叠后重新展开可重试。');}
-     finally{busy=false;}
-    });bind(host,p);return;
+    host.innerHTML=correlationPanel(p);
+    bind(host,p);
+    mountBondCorrelation(host,fund);
+    return;
    }
    if(id!=='assets')await base(id);
    if(host.querySelector('[data-tab-data-retry]'))return false;

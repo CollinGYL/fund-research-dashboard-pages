@@ -75,12 +75,13 @@ function loadDataScript(src, label, read, failureMessage = "", options = {}) {
   return promise;
 }
 
-function loadDashboardAsset(filename) {
+function loadDashboardAsset(filename, force=false) {
   const globalName = DASHBOARD_GLOBAL_ASSETS[filename];
   if (!globalName) return Promise.reject(new Error(`不允许加载未知公共对象：${filename}`));
+  if (force){dashboardAssetPromises.delete(filename);delete window[globalName];}
   if (window[globalName]) return Promise.resolve(window[globalName]);
   if (dashboardAssetPromises.has(filename)) return dashboardAssetPromises.get(filename);
-  const promise = loadDataScript(`https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/${filename}?v=${DASHBOARD_DATA_VERSION}`, filename, () => {
+  const promise = loadDataScript(`https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/${filename}?v=${DASHBOARD_DATA_VERSION}${force?'&_refresh='+Date.now():''}`, filename, () => {
     if (!window[globalName]) throw new Error(`${filename} 未生成有效内容`);
     return window[globalName];
   }).catch((error) => { dashboardAssetPromises.delete(filename); throw error; });
@@ -343,7 +344,7 @@ function profilePeerCards(peers, key = '') {
 function profilePairShell(r) {
   if (!FundLifecycle.currentCompareEligible(r)) return '<p class="lifecycle-current-block">该组合已退出当前对比，历史净值可从页面上方的历史对比入口查看。</p>';
   if (!profilePairCandidates(r).length) return '';
-  return `<section class="profile-pair-shell" data-profile-pair="${escapeHTML(r.code)}" aria-label="两只基金联动对比"><div class="subpanel-heading"><div><h3>同一对基金，一起看画像与净值</h3><span>选择上方候选或下方相关性榜单中的“画像与净值对比”</span></div></div><div data-pair-output aria-live="polite"><p class="empty-copy">选择基金后加载两只基金的净值。</p></div><div class="subpanel-heading" data-pair-nav-controls><h4>净值走势与相关性</h4><label class="history-window-label">净值区间 <select data-pair-window aria-label="两只基金净值对比区间">${[['1m','近1月'],['3m','近3月'],['6m','近6月'],['ytd','今年以来'],['1y','近1年'],['3y','近3年'],['5y','近5年'],['all','共同历史']].map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select></label></div></section>`;
+  return `<section class="profile-pair-shell" data-profile-pair="${escapeHTML(r.code)}" aria-label="两只基金联动对比"><div class="subpanel-heading"><div><h3>同一对基金，一起看画像与净值</h3><span>选择画像候选，或从净值相关性榜单选择一只基金</span></div></div><div data-pair-output aria-live="polite"><p class="empty-copy">选择基金后加载两只基金的净值。</p></div><div class="subpanel-heading" data-pair-nav-controls><h4>净值走势与相关性</h4><label class="history-window-label">净值区间 <select data-pair-window aria-label="两只基金净值对比区间">${[['1m','近1月'],['3m','近3月'],['6m','近6月'],['ytd','今年以来'],['1y','近1年'],['3y','近3年'],['5y','近5年'],['all','共同历史']].map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select></label></div></section>`;
 }
 
 function pairNavSeries(detail) {
@@ -569,10 +570,11 @@ function bindProfilePairComparison(fund) {
     });
     page.addEventListener('change',event=>{
       if (event.target.matches('[data-pair-window]')) updateProfilePair(fund,null,event.target.value);
-      else if(event.target.matches('[data-profile-window]')) updateProfilePair(fund);
+      else if(event.target.matches('[data-profile-window]') && !page.querySelector('[data-correlation-views] [data-corr-view="second"]')?.hidden) updateProfilePair(fund);
     });
   }
-  updateProfilePair(fund);
+  const pane=page.querySelector('[data-correlation-views] [data-corr-view="second"]');
+  if (!pane?.hidden) updateProfilePair(fund);
 }
 
 function renderProfilePeers(r, errorMessage = "") {
@@ -3147,85 +3149,12 @@ const BRINSON_SECTOR_BY_LEVEL1 = {
   "电子": "科技", "通信": "科技", "计算机": "科技", "传媒": "科技",
 };
 
-function brinsonCarinoCoefficient(portfolioReturn, benchmarkReturn) {
-  const difference = Number(portfolioReturn) - Number(benchmarkReturn);
-  if (Math.abs(difference) < 1e-12) return 1 / (1 + Number(portfolioReturn));
-  return (Math.log1p(Number(portfolioReturn)) - Math.log1p(Number(benchmarkReturn))) / difference;
-}
-
-function brinsonRangeResult(brinson, startDate, endDate, dimension = "level1") {
-  const periods = brinson.periods.filter((period) => period.period_start >= startDate && period.period_end <= endDate);
-  if (!periods.length) return null;
-  const portfolioReturn = periods.reduce((value, period) => value * (1 + Number(period.portfolio_a_share_return)), 1) - 1;
-  const benchmarkReturn = periods.reduce((value, period) => value * (1 + Number(period.benchmark_return)), 1) - 1;
-  const totalCoefficient = brinsonCarinoCoefficient(portfolioReturn, benchmarkReturn);
-  const multipliers = new Map(periods.map((period) => [
-    `${period.period_start}|${period.period_end}`,
-    brinsonCarinoCoefficient(period.portfolio_a_share_return, period.benchmark_return) / totalCoefficient,
-  ]));
-  const grouped = new Map();
-  const selectedKeys = new Set(multipliers.keys());
-  brinson.period_industries.filter((item) => selectedKeys.has(`${item.period_start}|${item.period_end}`)).forEach((item) => {
-    const level1 = String(item.industry || "未映射").replace(/\(中信\)$/u, "");
-    const label = dimension === "sector" ? (BRINSON_SECTOR_BY_LEVEL1[level1] || "其他") : level1;
-    const current = grouped.get(label) || { label, portfolioWeight: 0, benchmarkWeight: 0, allocation: 0, selection: 0, active: 0 };
-    const multiplier = multipliers.get(`${item.period_start}|${item.period_end}`) || 1;
-    current.portfolioWeight += Number(item.portfolio_weight || 0) / periods.length;
-    current.benchmarkWeight += Number(item.benchmark_weight || 0) / periods.length;
-    current.allocation += Number(item.allocation_effect || 0) * multiplier;
-    current.selection += (Number(item.selection_effect || 0) + Number(item.interaction_effect || 0)) * multiplier;
-    current.active += Number(item.active_effect || 0) * multiplier;
-    grouped.set(label, current);
-  });
-  return {
-    periods,
-    portfolioReturn,
-    benchmarkReturn,
-    activeReturn: portfolioReturn - benchmarkReturn,
-    allocation: periods.reduce((sum, period) => sum + Number(period.allocation_effect || 0) * (multipliers.get(`${period.period_start}|${period.period_end}`) || 1), 0),
-    selection: periods.reduce((sum, period) => sum + Number(period.stock_selection_effect || 0) * (multipliers.get(`${period.period_start}|${period.period_end}`) || 1), 0),
-    pricedWeight: periods.reduce((sum, period) => sum + Number(period.priced_a_share_weight || 0), 0) / periods.length,
-    industries: [...grouped.values()].sort((left, right) => Math.abs(right.active) - Math.abs(left.active)),
-  };
-}
-
-function renderBrinsonRange(brinson, startDate, endDate, dimension = "level1") {
-  const result = brinsonRangeResult(brinson, startDate, endDate, dimension);
-  if (!result) return '<p class="empty-copy">所选起止日期之间没有完整可归因区间。</p>';
-  const rows = result.industries.map((item) => [
-    escapeHTML(item.label), pct(item.portfolioWeight, 1), pct(item.benchmarkWeight, 1),
-    effectCell(item.allocation), effectCell(item.selection), effectCell(item.active),
-  ]);
-  return `<div class="research-metric-grid metric-six brinson-period-metrics">
-    ${metric("按披露持仓不变估算的A股收益", pct(result.portfolioReturn, 2, true))}${metric("基准收益", pct(result.benchmarkReturn, 2, true))}${metric("估算A股组合较基准收益差", pct(result.activeReturn, 2, true))}
-    ${metric("期间配置贡献", pct(result.allocation, 2, true, {preserveSmall:true}))}${metric("期间选股贡献", pct(result.selection, 2, true, {preserveSmall:true}), "含交互")}${metric("有价格数据的A股平均仓位", pct(result.pricedWeight, 1))}
-  </div>
-  <div class="subpanel-heading brinson-period-heading"><h4>${escapeHTML(result.periods[0].period_start)} → ${escapeHTML(result.periods.at(-1).period_end)}</h4><span>${result.periods.length}个半年期 · 期间经过Carino处理的收益归因</span></div>
-  ${renderTable([dimension === "sector" ? "板块" : "中信一级", "平均期初基金权重", "平均期初基准权重", "期间配置贡献", "期间选股贡献", "主动贡献"], rows, "brinson-industry-scroll")}
-  <p class="method-note">每个半年期使用期初半年报/年报完整持仓，不采用期初期末平均持仓；期内按静态持有估算，多个半年期再用Carino系数链接。季度前十大不参与完整组合归因。</p>`;
-}
-
 function renderBrinsonAttribution(brinson) {
-  if (!brinson?.summary || !brinson.periods?.length) return "";
-  const summary = brinson.summary;
-  const first = brinson.periods[0];
-  const latest = brinson.periods.at(-1);
-  const startOptions = brinson.periods.map((period, index) => `<option value="${escapeHTML(period.period_start)}"${index === 0 ? " selected" : ""}>${escapeHTML(period.period_start)}</option>`).join("");
-  const endOptions = brinson.periods.map((period, index) => `<option value="${escapeHTML(period.period_end)}"${index === brinson.periods.length - 1 ? " selected" : ""}>${escapeHTML(period.period_end)}</option>`).join("");
-  const refreshNote=summary.update_status==='pending'?`更新待补齐：${escapeHTML(summary.update_reason||'归因输入尚未齐全')}；现有归因仍截至 ${escapeHTML(summary.evaluation_end)}。`:`归因估算截至 ${escapeHTML(summary.evaluation_end)}${summary.latest_holding_date?`，最新一段沿用 ${escapeHTML(summary.latest_holding_date)} 完整披露持仓静态估算。`:"。"}`;
-  return `<div class="panel-intro"><div><p class="eyebrow">MANAGER-TENURE BRINSON</p><h2>现任经理任期股票归因</h2></div><p>${escapeHTML(summary.manager_names)}自${escapeHTML(summary.manager_start)}任职；受完整持仓披露限制，归因自${escapeHTML(summary.attribution_start)}开始。</p></div>
-    <p class="method-note" data-brinson-freshness>${refreshNote}</p>
-    <div class="calibration-note"><strong>归因边界</strong><p>起点权重只来自半年报/年报完整持仓；季度前十大用于跟踪，不冒充完整组合。最新完整持仓尚未披露时，最后一期可用最近完整持仓静态估算至区间末日，并在下方标注。</p></div>
-    <article class="subpanel brinson-period-panel">
-      <div class="subpanel-heading brinson-range-heading"><div><h3>可选期间收益归因</h3><span>两个日期分别控制起点与终点</span></div><div class="brinson-range-controls"><label><span>起点</span><select id="brinson-range-start">${startOptions}</select></label><span class="brinson-range-arrow">→</span><label><span>终点</span><select id="brinson-range-end">${endOptions}</select></label></div></div>
-      <div class="industry-toggle-group brinson-dimension-toggle"><button class="active" data-brinson-dimension="level1">中信一级</button><button data-brinson-dimension="sector">板块</button><button disabled title="当前归因底层只生成中信一级，不能用名称拆分伪造二三级结果">中信二级/三级待底层扩展</button></div>
-      <div id="brinson-range-output">${renderBrinsonRange(brinson, first.period_start, latest.period_end, "level1")}</div>
-    </article>`;
+  return window.ResearchViews.brinson(brinson);
 }
 
 function renderAttribution(analysis) {
-  const brinsonSection = renderBrinsonAttribution(analysis.brinson_manager_tenure);
-  return `${brinsonSection}<div class="calibration-note"><strong>个股贡献口径</strong><p>不再把“最新完整持仓静态贡献”作为第二套归因并列展示，避免与Brinson重复且误导为真实交易归因。个股层面仍可在持股分析中观察买入前后股价、基金净值和披露权重；待逐日持仓不可得时，不输出伪精确的个股交易贡献。</p></div>`;
+  return renderBrinsonAttribution(analysis.brinson_manager_tenure);
 }
 
 function bindTabs(onActivate = null) {
@@ -3258,6 +3187,7 @@ function bindTabs(onActivate = null) {
       item.classList.toggle("active", active);
       item.hidden = !active;
     });
+    if (target === 'overview') panels.find(item=>item.dataset.panel==='overview')?.mountOverview?.();
     if (onActivate && target !== 'overview') void onActivate(target);
     const url = new URL(window.location.href);
     url.searchParams.set("tab", target);
@@ -3477,12 +3407,20 @@ function prepareResearchOverview(fund, detail) {
   nav.querySelectorAll('button').forEach(b => { b.classList.remove('active'); b.setAttribute('aria-selected', 'false'); });
   nav.insertAdjacentHTML('afterbegin', `<button class="active" data-tab="overview" role="tab" aria-selected="true">研究概览</button>`);
   page.querySelectorAll('[data-panel]').forEach(p => { p.hidden = true; p.classList.remove('active'); });
-  page.querySelector('.fund-tab-content').insertAdjacentHTML('afterbegin', panel('overview', renderResearchOverview(fund, detail), true));
-  bindResearchOverview(detail);
+  page.querySelector('.fund-tab-content').insertAdjacentHTML('afterbegin', panel('overview', '', true));
   // One navigation keeps every available analysis directly accessible.
   nav.classList.add('all-functions');
   nav.setAttribute('aria-label', '基金分析功能');
   const overview = page.querySelector('[data-panel="overview"]');
+  // Deep links must not build an offscreen multi-decade NAV chart or load a
+  // second dataset on the critical path. Mount once, when the tab is visible.
+  overview.mountOverview=()=>{
+    overview.innerHTML=renderResearchOverview(fund,detail);
+    bindResearchOverview(detail);
+    delete overview.mountOverview;
+    void refreshSummary();
+    if(fund.category==='pure-bond')bindOverviewDuration(overview,fund,detail);
+  };
   const refreshSummary = () => loadResearchSummary(fund.code).then(() => {
     if (overview.isConnected) refreshResearchOverviewSummary(overview, fund, detail);
   }).catch(error => {
@@ -3491,8 +3429,8 @@ function prepareResearchOverview(fund, detail) {
     overview.querySelector('.research-conclusion')?.insertAdjacentHTML('beforeend', `<div data-summary-error><p class="empty-copy">概览补充信息未能加载：${escapeHTML(error.message)}。净值和其他分析仍可查看。</p><button type="button" class="text-button" data-summary-retry>重新加载概览</button></div>`);
     overview.querySelector('[data-summary-retry]')?.addEventListener('click', refreshSummary);
   });
-  void refreshSummary();
-  if (fund.category === 'pure-bond') bindOverviewDuration(overview, fund, detail);
+  const requested=query.get('tab');
+  if(!requested || requested==='overview' || ![...nav.querySelectorAll('[data-tab]')].some(el=>el.dataset.tab===requested && !el.hidden))overview.mountOverview();
   foldResearchHistory();
   const observer = new MutationObserver(records => {
     for(const record of records){
@@ -3529,34 +3467,7 @@ function bindPerformanceCharts(detailData, analysis, fundName, benchmarkName) {
 }
 
 function bindBrinsonRange(brinson) {
-  const startSelect = document.querySelector("#brinson-range-start");
-  const endSelect = document.querySelector("#brinson-range-end");
-  const output = document.querySelector("#brinson-range-output");
-  const buttons = [...document.querySelectorAll("[data-brinson-dimension]")];
-  if (!startSelect || !endSelect || !output || !brinson?.periods?.length || startSelect.dataset.bound === "true") return;
-  let dimension = "level1";
-  const draw = (source = null) => {
-    let startIndex = brinson.periods.findIndex((period) => period.period_start === startSelect.value);
-    let endIndex = brinson.periods.findIndex((period) => period.period_end === endSelect.value);
-    if (startIndex > endIndex) {
-      if (source === startSelect) {
-        endIndex = startIndex;
-        endSelect.value = brinson.periods[endIndex].period_end;
-      } else {
-        startIndex = endIndex;
-        startSelect.value = brinson.periods[startIndex].period_start;
-      }
-    }
-    [...startSelect.options].forEach((option, index) => { option.disabled = index > endIndex; });
-    [...endSelect.options].forEach((option, index) => { option.disabled = index < startIndex; });
-    buttons.forEach((button) => button.classList.toggle("active", button.dataset.brinsonDimension === dimension));
-    output.innerHTML = renderBrinsonRange(brinson, startSelect.value, endSelect.value, dimension);
-  };
-  startSelect.addEventListener("change", () => draw(startSelect));
-  endSelect.addEventListener("change", () => draw(endSelect));
-  buttons.forEach((button) => button.addEventListener("click", () => { dimension = button.dataset.brinsonDimension; draw(); }));
-  startSelect.dataset.bound = "true";
-  draw();
+  window.ResearchViews.bindBrinson(brinson, BRINSON_SECTOR_BY_LEVEL1);
 }
 
 function bindBrinsonPeriods(analysis) {
@@ -3656,7 +3567,7 @@ function renderFund(fund, summaryData, detailData, analysisData, analysis, fundD
   bindMiniLineCharts();
 }
 
-function loadEquityModelAsset(directory, globalName, code, label, validate = null) {
+function loadEquityModelAsset(directory, globalName, code, label, validate = null, force = false) {
   if (!/^\d{6}\.(?:OF|SH|SZ)$/.test(code)) return Promise.reject(new Error("模型基金代码无效"));
   const key = `${directory}/${code}`;
   const read = () => {
@@ -3665,12 +3576,13 @@ function loadEquityModelAsset(directory, globalName, code, label, validate = nul
     if (validate) validate(value, code);
     return value;
   };
+  if(force && window[globalName])delete window[globalName][code];
   if (window[globalName]?.[code]) {
     try { return Promise.resolve(read()); }
     catch (_) { delete window[globalName][code]; }
   }
   if (equityModelAssetPromises.has(key)) return equityModelAssetPromises.get(key);
-  const promise = loadDataScript(`https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/${directory}/${encodeURIComponent(code)}.js?v=${DASHBOARD_DATA_VERSION}`, label, read).catch(error => {
+  const promise = loadDataScript(`https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/${directory}/${encodeURIComponent(code)}.js?v=${DASHBOARD_DATA_VERSION}${force?'&_refresh='+Date.now():''}`, label, read).catch(error => {
     if (window[globalName]) delete window[globalName][code];
     throw error;
   }).finally(() => { equityModelAssetPromises.delete(key); });
@@ -3792,9 +3704,22 @@ function reconstructionStackChart(data, points, keys, view, selectedDate, basis=
   if(!points.length) return '<p class="empty-copy">所选范围没有通过数据质量检查的轨迹。</p>';
   const width=chartOptions.width||(window.innerWidth<=600?420:960), left=48, right=width-15, bottom=280, top=32;
   const first=Date.parse(data.axis_start||points[0].date),last=Date.parse(data.axis_end||points.at(-1).date),other=view==='stocks'?'其余已识别股票':'其他已识别行业';
-  const x=d=>left+(Date.parse(d)-first)/Math.max(1,last-first)*(right-left), y=v=>bottom-v/1.05*(bottom-top);
+  // Preserve estimates above 100% and any tall disclosure bars. Never normalize the model to fit the frame.
+  const total=weights=>Object.values(weights).reduce((sum,value)=>sum+(Number.isFinite(value)?value:0),0);
+  let ceiling=1;
+  for(const row of points)ceiling=Math.max(ceiling,total(row.groups));
+  if(basis!=='equity')for(const seg of data.segments)for(const d of seg.disclosures){
+    if(Date.parse(d.report_date)>=first && Date.parse(d.report_date)<=last)ceiling=Math.max(ceiling,total(d.weights));
+  }
+  // The interactive explorer reserves cursor headroom and skips empty layers.
+  // Static reports keep a label for every layer on both sides of gaps.
+  const explorer=chartOptions.interactive===true;
+  const high=ceiling>(explorer?1.04:1.050001)?Math.ceil((ceiling+.025)*10)/10:1.05;
+  const ticksY=high<=1.05?[0,.25,.5,.75,1]:high<=1.25?[0,.25,.5,.75,1,high]:Array.from({length:6},(_,i)=>high*i/5);
+  const x=d=>left+(Date.parse(d)-first)/Math.max(1,last-first)*(right-left), y=v=>bottom-v/high*(bottom-top);
   const labels=[...keys.filter(k=>k!=='债券'),other,...(keys.includes('债券')?['债券']:[])];
-  const values=groups=>labels.map(k=>k===other?Math.max(0,Object.entries(groups).reduce((sum,[name,v])=>sum+(keys.includes(name)?0:v),0)):(groups[k]||0));
+  const known=new Set(keys);
+  const values=groups=>labels.map(k=>k===other?Math.max(0,Object.entries(groups).reduce((sum,[name,v])=>sum+(known.has(name)?0:v),0)):(groups[k]||0));
   let paths='';
   for(const segment of [...new Set(points.map(p=>p.segment))]) {
     const blocks=[];
@@ -3804,10 +3729,23 @@ function reconstructionStackChart(data, points, keys, view, selectedDate, basis=
       blocks.at(-1).push(row);
     }
     for(const rows of blocks) {
-    const vectors=rows.map(p=>values(p.groups));
+
+    // Each neighboring pair of polygons shares one edge. Accumulate once,
+    // preserving the original summation order and every coverage break.
+    const edges=Array.from({length:labels.length+1},()=>[]);
+    const present=new Set();
+    for(const row of rows){
+      const pos=x(row.date).toFixed(1)+',';
+      let sum=0;
+      edges[0].push(pos+y(0).toFixed(1));
+      values(row.groups).forEach((weight,k)=>{
+        sum+=weight;if(weight!==0)present.add(k);
+        edges[k+1].push(pos+y(sum).toFixed(1));
+      });
+    }
     labels.forEach((key,k)=>{
-      const upper=rows.map((p,i)=>`${x(p.date).toFixed(1)},${y(vectors[i].slice(0,k+1).reduce((a,b)=>a+b,0)).toFixed(1)}`);
-      const lower=rows.map((p,i)=>`${x(p.date).toFixed(1)},${y(vectors[i].slice(0,k).reduce((a,b)=>a+b,0)).toFixed(1)}`).reverse();
+      if(explorer&&!present.has(k))return;
+      const upper=edges[k+1],lower=edges[k].reverse();
       paths+=`<path data-estimation-method="${data.segments[segment].method==='filter'?'filter':'smoother'}" d="M${upper.join(' L')} L${lower.join(' L')} Z" fill="${reconstructionColor(key)}" opacity=".83"><title>${escapeHTML(view==='stocks'?(data.stock_names[key]||key):key)} · ${reconstructionMethod(data.segments[segment])}，${simulationBasisLabel(basis)}</title></path>`;
     });
     }
@@ -3826,7 +3764,7 @@ function reconstructionStackChart(data, points, keys, view, selectedDate, basis=
     vector.forEach((v,k)=>{truth+=`<rect x="${pos-3}" y="${y(cumulative+v)}" width="6" height="${Math.max(0,y(cumulative)-y(cumulative+v))}" fill="${reconstructionColor(labels[k])}" stroke="${d.full?'#17324d':'#fff'}" stroke-width=".8"/>`;cumulative+=v;});
     truth+=`<text x="${pos}" y="20" text-anchor="middle">${d.full?'全':'季'}${available?'':'*'}</text></g>`;
   }
-  const grid=[0,.25,.5,.75,1].map(v=>`<line x1="${left}" x2="${right}" y1="${y(v)}" y2="${y(v)}" stroke="#dce5ea"/><text x="40" y="${y(v)+4}" text-anchor="end">${v*100}%</text>`).join('');
+  const grid=ticksY.map(v=>`<line x1="${left}" x2="${right}" y1="${y(v)}" y2="${y(v)}" stroke="#dce5ea"/><text x="40" y="${y(v)+4}" text-anchor="end">${Math.round(v*100)}%</text>`).join('');
   const tickCount=width===420?3:6;
   const ticks=Array.from({length:tickCount},(_,i)=>{const t=first+(last-first)*i/(tickCount-1);return `<text x="${left+(right-left)*i/(tickCount-1)}" y="307" text-anchor="${i===0?'start':i===tickCount-1?'end':'middle'}">${new Date(t).toISOString().slice(0,10)}</text>`;}).join('');
   const boundary=data.filter_start,showFilter=boundary&&Date.parse(boundary)<=last;
@@ -3836,7 +3774,7 @@ function reconstructionStackChart(data, points, keys, view, selectedDate, basis=
     const a=Math.max(left,x(g.start)),b=Math.min(right,x(g.end)),w=Math.min(right-a,Math.max(2,b-a));
     return `<g data-coverage-gap="${g.kind}" data-gap-start="${g.start}" data-gap-end="${g.end}"><title>${escapeHTML(g.start)} — ${escapeHTML(g.end)}：${escapeHTML(g.label)}</title><rect x="${a}" y="${top}" width="${w}" height="${bottom-top}" fill="#e9eef3" opacity=".86"/><line x1="${a}" x2="${a}" y1="${top}" y2="${bottom}" stroke="#8a99aa" stroke-dasharray="3 4"/>${w>85?`<text x="${a+w/2}" y="${top+28}" text-anchor="middle" fill="#576879">${escapeHTML(g.label)}</text>`:''}</g>`;
   }).join('');
-  return `<svg class="reconstruction-chart" viewBox="0 0 ${width} ${showFilter?352:320}" role="img" aria-label="每日持仓同轴堆叠，Smoother与Filter分段标注，${simulationBasisLabel(basis)}，完整与季度局部真值按报告日标注"><title>色带是模型估计，细柱是披露真值；${simulationBasisLabel(basis)}；不跨数据缺口连线</title>${grid}${coverage}${paths}${truth}${methodBand}<line x1="${x(selectedDate)}" x2="${x(selectedDate)}" y1="${top}" y2="${bottom}" stroke="#17324d" stroke-width="1.5"/>${ticks}</svg>${showLegend?`<div class="reconstruction-legend">${labels.map(k=>`<span><i style="background:${reconstructionColor(k)}"></i>${escapeHTML(view==='stocks'?(data.stock_names[k]||k):k)}</span>`).join('')}</div>`:''}`;
+  return `<svg class="reconstruction-chart" viewBox="0 0 ${width} ${showFilter?352:320}" role="img" aria-label="每日持仓同轴堆叠，Smoother与Filter分段标注，${simulationBasisLabel(basis)}，完整与季度局部真值按报告日标注"><title>色带是模型估计，细柱是披露真值；${simulationBasisLabel(basis)}；不跨数据缺口连线</title>${grid}${coverage}${paths}${truth}${methodBand}<line${explorer?' data-review-cursor="true"':''} x1="${x(selectedDate)}" x2="${x(selectedDate)}" y1="${top}" y2="${bottom}" stroke="#17324d" stroke-width="1.5"/>${ticks}</svg>${showLegend?`<div class="reconstruction-legend">${labels.map(k=>`<span><i style="background:${reconstructionColor(k)}"></i>${escapeHTML(view==='stocks'?(data.stock_names[k]||k):k)}</span>`).join('')}</div>`:''}`;
 }
 
 function reconstructionPanel(data, options) {
@@ -3875,16 +3813,16 @@ function reconstructionPanel(data, options) {
     <details class="simulation-method"><summary>研究边界、分段接缝与数据缺口</summary><p>沿用冻结股票＋行业桶研究核心与Q/P/R；历史运行Smoother并融合区间季报，右端只运行同一核心的前向Filter，不调用反向平滑。原试点Filter采用另一既有初始化方案，其留档、对照与验真仍独立保留，不将本轮接续当成调参改善。</p><p>历史分段最大接缝修订为${maxSeam.toFixed(2)}个百分点（股票＋行业桶half-L1）。${data.filter_start?`本次Filter以完整披露重新初始化权重与冻结初始协方差，与Smoother末端差 ${num(data.filter_seam_pp,2)} 个百分点；保留这次边界修订，不用插值抹平。`:''}同轴不表示协方差无缝延续，也不代表准确率。</p><p>信息截止 ${escapeHTML(data.as_of)}。不把6月30日持仓冒充8月31日持仓；后来才公开的锚点使这段Filter属于事后重放，不是当时已留档预测。候选池仍以该完整披露为准，池外新股只能留在未识别权益。二/三级无法拆分的行业桶保留“未细分”。</p><p>此图已吸收可得披露与净值，其贴合程度不是独立持仓验证。原始行情和分类未逐日版本化；无校准的95%区间不展示。</p>${data.issues.length?`<p>未生成历史区间：${data.issues.map(x=>`${escapeHTML(x.start)}—${escapeHTML(x.end)}：${escapeHTML(x.reason)}`).join('；')}</p>`:'<p>该基金所选历史段均通过行情覆盖、权重守恒和协方差检查。</p>'}</details>`;
 }
 
-async function loadEquityEventP(code) {
-  await loadDashboardAsset('equity_eventp_index.js');
+async function loadEquityEventP(code,force=false) {
+  await loadDashboardAsset('equity_eventp_index.js',force);
   const index=window.FUND_EQUITY_EVENTP_INDEX;
   if(!index?.funds?.[code]) return {index,data:null};
-  const data = await loadEquityModelAsset('equity_eventp', 'FUND_EQUITY_EVENTP', code, 'Event-P全量回测');
+  const data = await loadEquityModelAsset('equity_eventp', 'FUND_EQUITY_EVENTP', code, 'Event-P全量回测',null,force);
   return {index,data};
 }
 
 function eventPPanel(data,index,selectedDate='') {
-  const intro=`<div class="simulation-head simulation-view-intro"><div><h2>披露期误差检验（Event-P）</h2><p>完整持仓披露后，核对同一报告期的模型估计。本页仅展示${escapeHTML(data?.name||'当前基金')}。</p><p class="method-note">整套回测数据集覆盖 ${num(index?.requested,0)} 只主动权益基金，其中 ${num(index?.available,0)} 只具有可评分端点；截至 ${escapeHTML(index?.end||'2026-06-30')}，不是当前持仓。</p></div></div>`;
+  const intro=`<div class="simulation-head simulation-view-intro"><div><h2>旧版披露期误差检验（Event-P）</h2><p>这里保留旧试点轨迹。请在“披露核对”查看当前逐日模型的误差。本页仅展示${escapeHTML(data?.name||'当前基金')}。</p><p class="method-note">整套回测数据集覆盖 ${num(index?.requested,0)} 只主动权益基金，其中 ${num(index?.available,0)} 只具有可评分端点；截至 ${escapeHTML(index?.end||'2026-06-30')}，不是当前持仓。</p></div></div>`;
   const boundary='<p class="method-note">按披露可得日向前回放，后续完整持仓仅作同报告期对照。行情使用现有历史数据，未逐日留档，因此不是当时保存的实盘预测。港股和债券分别使用单一指数状态，不能还原其中的个股、个券。</p>';
   if(!data?.endpoints?.length) return intro+`<article class="subpanel"><p>${escapeHTML(data?.issues?.map(x=>typeof x==='string'?x:x.reason).join('；')||'本基金没有有效回测端点。')}</p>${boundary}</article>`;
   const e=data.endpoints.find(x=>x.report===selectedDate)||data.endpoints.at(-1);
@@ -3912,8 +3850,8 @@ function validateFullFilterDaily(data, code) {
   return data;
 }
 
-function loadFullFilterDaily(code) {
-  return loadEquityModelAsset('equity_filter_daily', 'FUND_FILTER_DAILY', code, '每日 Filter', validateFullFilterDaily);
+function loadFullFilterDaily(code,force=false) {
+  return loadEquityModelAsset('equity_filter_daily', 'FUND_FILTER_DAILY', code, '每日 Filter', validateFullFilterDaily,force);
 }
 
 function validateCurrentFilterHoldings(data, code) {
@@ -3933,8 +3871,8 @@ function validateCurrentFilterHoldings(data, code) {
   return data;
 }
 
-function loadCurrentFilterHoldings(code) {
-  return loadEquityModelAsset('equity_filter_holdings','FUND_FILTER_HOLDINGS',code,'当前个股估计',validateCurrentFilterHoldings);
+function loadCurrentFilterHoldings(code,force=false) {
+  return loadEquityModelAsset('equity_filter_holdings','FUND_FILTER_HOLDINGS',code,'当前个股估计',validateCurrentFilterHoldings,force);
 }
 
 function currentFilterHoldingsPanel(data, daily, pending=false, error='') {
@@ -3946,14 +3884,15 @@ function currentFilterHoldingsPanel(data, daily, pending=false, error='') {
   if(!daily) return shell('<p class="empty-copy">等待每日估计数据校验，暂不显示个股权重。</p>');
   const segments=daily.segments.filter(s=>s.dates?.length).sort((a,b)=>b.dates.at(-1).localeCompare(a.dates.at(-1)));
   const latest=segments[0];
-  if(!latest || latest.dates.at(-1)!==data.date || latest.input_signature!==data.segment_signature) {
+  if(!latest || latest.dates.at(-1)!==data.date || latest.input_signature!==data.segment_signature || data.algorithm_version!==daily.algorithm_version || data.code!==daily.code) {
     return shell('<p class="empty-copy" role="status">每日估计与个股估计正在更新，校验一致后显示。</p><button type="button" class="text-button" data-current-filter-refresh>刷新估计</button>');
   }
   const totals=[data.named_stock_weight+data.unidentified_A_weight,data.hk_weight,data.bond_weight];
-  const last=latest.weights.at(-1),published=[last.slice(0,-2).reduce((a,b)=>a+b,0),...last.slice(-2)];
+  const last=latest.weights.at(-1),hk=daily.names.indexOf('港股'),bond=daily.names.indexOf('债券');
+  const published=[last.reduce((sum,w,j)=>sum+(j===hk||j===bond?0:w),0),last[hk],last[bond]];
   // Public daily weights are rounded to 6 decimals; the endpoint retains full precision.
-  if(totals.some((v,i)=>Math.abs(v-published[i])>(i===0?last.length*0.0000005+1e-10:0.0000005+1e-10))) {
-    return shell('<p class="empty-copy" role="alert">个股与每日配置权重不一致，暂不显示。</p>');
+  if(!published.every(Number.isFinite)||totals.some((v,i)=>Math.abs(v-published[i])>(i===0?last.length*0.0000005+1e-10:0.0000005+1e-10))) {
+    return shell('<p class="empty-copy" role="alert">个股与每日配置权重不一致，暂不显示。</p><button type="button" class="text-button" data-current-filter-refresh>刷新估计</button>');
   }
   const rows=data.stocks.filter(row=>row.weight>0).slice().sort((a,b)=>b.weight-a.weight||a.code.localeCompare(b.code));
   const tableRows=rows.map(row=>[escapeHTML(row.name),escapeHTML(row.code),pct(row.weight,2)]);
@@ -4017,7 +3956,12 @@ function comparisonCoverage(segments, referenceDates, start, end, method, declar
 
 function comparisonPoint(points,date,gaps) {
   if(gaps.some(g=>date>=g.start&&date<=g.end)) return null;
-  return [...points].reverse().find(p=>p.date<=date)||null;
+  let low=0,high=points.length;
+  while(low<high){
+    const mid=(low+high)>>>1;
+    if(points[mid].date<=date)low=mid+1;else high=mid;
+  }
+  return low?points[low-1]:null;
 }
 
 function comparisonIssueText(issue) {
@@ -4103,24 +4047,49 @@ function dailyFilterViewModel(daily,options={}) {
   if(!all){
     all=daily.segments.flatMap((segment,s)=>segment.dates.map((date,i)=>({date,segment:s,groups:Object.fromEntries(daily.names.map((name,k)=>[name,segment.weights[i][k]]))}))).sort((a,b)=>a.date.localeCompare(b.date)||a.segment-b.segment);
     for(let i=1;i<all.length;i++) if(all[i].date===all[i-1].date && daily.names.some(name=>all[i].groups[name]!==all[i-1].groups[name])) throw new Error(`同一日期 ${all[i].date} 有不同估计，暂时无法确定应显示哪组结果。`);
+    all=all.filter((p,i)=>i===all.length-1||all[i+1].date!==p.date);
     cache.set(daily,all);
   }
-  const dates=[...new Set(all.map(p=>p.date))],end=daily.end,begin=dates[0]||end;
+  // Reuse the range projection while scrubbing. Both NAV and benchmark data
+  // can arrive after the daily file. A replacement invalidates this projection.
+  const calendar=window.FUND_COMMON_BENCHMARKS?.benchmarks?.['000906.SH']?.series;
+  const nav=window.FUND_DETAIL_DATA?.[daily.code]?.nav;
+  const memo=dailyFilterViewModel.rangeCache ||= new WeakMap();
+  let entry=memo.get(daily);
+  const end=daily.end,begin=all[0]?.date||end;
   let range=['all','1','3','5'].includes(options.range)?options.range:'1';
-  let start=range==='all'?begin:(()=>{const d=new Date(end);d.setUTCFullYear(d.getUTCFullYear()-Number(range));return [begin,d.toISOString().slice(0,10)].sort().at(-1);})();
-  if(options.autoRange&&dates.length&&dates.at(-1)<start){range='all';start=begin;}
-  const points=all.filter(p=>p.date>=start&&p.date<=end),visibleDates=[...new Set(points.map(p=>p.date))];
+  let start=entry?.range===range&&entry.end===end?entry.snapshot.start:range==='all'?begin:(()=>{const d=new Date(end);d.setUTCFullYear(d.getUTCFullYear()-Number(range));const first=d.toISOString().slice(0,10);return first>begin?first:begin;})();
+  if(options.autoRange&&all.length&&all.at(-1).date<start){range='all';start=begin;}
+  if(!entry||entry.calendar!==calendar||entry.nav!==nav||entry.end!==end||entry.range!==range||entry.all!==all||
+      entry.calendarSize!==calendar?.length||entry.navSize!==nav?.length){
+    const dates=all.map(p=>p.date),points=all.filter(p=>p.date>=start&&p.date<=end);
+    const visibleDates=points.map(p=>p.date);
+    const marketDates=new Set((calendar||[]).map(row=>row[0]));
+    // Before the calendar arrives, don't bridge observed weekday NAV sessions.
+    const hasSession=d=>marketDates.size&&calendar[0][0]<=d&&d<=calendar.at(-1)[0]?marketDates.has(d):![0,6].includes(new Date(d).getUTCDay());
+    const navDates=(nav||[]).map(row=>row[0]).filter(d=>d>=start&&d<=end&&hasSession(d));
+    const gaps=comparisonCoverage(daily.segments,[...new Set([...dates,...navDates])].sort(),start,end,'filter',end,daily.issues||[]);
+    const totals={};points.forEach(p=>daily.names.forEach(name=>{totals[name]=(totals[name]||0)+p.groups[name];}));
+    const keys=[...daily.names].sort((a,b)=>(totals[b]||0)-(totals[a]||0));
+    const snapshot={start,end,range,dates,visibleDates,points,gaps,keys,latest:dates.at(-1)||''};
+    entry={calendar,nav,end,range,all,calendarSize:calendar?.length,navSize:nav?.length,snapshot};
+    memo.set(daily,entry);
+  }
+  const {visibleDates,points,gaps}=entry.snapshot;
   const requestedDate=String(options.date||'');
   const validDate=/^\d{4}-\d{2}-\d{2}$/.test(requestedDate)&&Number.isFinite(Date.parse(requestedDate))&&new Date(requestedDate).toISOString().slice(0,10)===requestedDate;
   const selected=validDate&&requestedDate>=start&&requestedDate<=end?requestedDate:visibleDates.at(-1)||end;
-  const marketDates=new Set((window.FUND_COMMON_BENCHMARKS?.benchmarks?.['000906.SH']?.series||[]).map(row=>row[0]));
-  const navDates=(window.FUND_DETAIL_DATA?.[daily.code]?.nav||[]).map(row=>row[0]).filter(d=>d>=start&&d<=end&&marketDates.has(d));
-  const gaps=comparisonCoverage(daily.segments,[...new Set([...dates,...navDates])].sort(),start,end,'filter',end,daily.issues||[]);
   const point=comparisonPoint(points,selected,gaps);
-  const totals={};points.forEach(p=>daily.names.forEach(name=>{totals[name]=(totals[name]||0)+p.groups[name];}));
-  const keys=[...daily.names].sort((a,b)=>(totals[b]||0)-(totals[a]||0));
   const industry=daily.names.includes(options.industry)?options.industry:'';
-  return {start,end,range,dates,visibleDates,points,gaps,selected,point,keys,industry,previous:visibleDates.filter(d=>d<selected).at(-1)||'',next:visibleDates.find(d=>d>selected)||'',latest:dates.at(-1)||''};
+  let low=0,high=visibleDates.length;
+  while(low<high){
+    const mid=(low+high)>>>1;
+    if(visibleDates[mid]<selected)low=mid+1;else high=mid;
+  }
+  const previous=visibleDates[low-1]||'',next=visibleDates[low+(visibleDates[low]===selected?1:0)]||'';
+  const change=window.ResearchMath?.changeWindow(points,point,gaps,options.dailyStep);
+  const rankBy=options.rankBy==='delta'?'delta':'weight';
+  return {...entry.snapshot,selected,point,industry,previous,next,rankBy,change,dateAdjusted:!!requestedDate&&selected!==requestedDate};
 }
 
 function dailyIndustryChart(view,name) {
@@ -4137,32 +4106,32 @@ function dailyIndustryChart(view,name) {
   const gaps=view.gaps.map(g=>`<g data-coverage-gap="${g.kind}" data-gap-start="${g.start}" data-gap-end="${g.end}"><title>${g.start} 至 ${g.end}：没有可用估计</title><rect x="${x(g.start)}" y="${top}" width="${Math.max(2,x(g.end)-x(g.start))}" height="${bottom-top}" fill="#e9eef3" opacity=".86"/></g>`).join('');
   const tickCount=width===420?3:6,ticks=Array.from({length:tickCount},(_,i)=>{const t=first+(last-first)*i/(tickCount-1);return `<text x="${left+(right-left)*i/(tickCount-1)}" y="307" text-anchor="${i===0?'start':i===tickCount-1?'end':'middle'}">${new Date(t).toISOString().slice(0,10)}</text>`;}).join('');
   const value=view.point?.groups[name];
-  const selected=Number.isFinite(value)?`<circle cx="${x(view.point.date)}" cy="${y(value)}" r="4.5" fill="${reconstructionColor(name)}"><title>${view.point.date} ${escapeHTML(name)}：${pct(value,4)}</title></circle>`:'';
-  return `<svg class="daily-industry-chart reconstruction-chart" viewBox="0 0 ${width} 320" role="img" aria-label="${escapeHTML(name)}占基金净资产的每日估计"><title>${escapeHTML(name)}每日估计；缺数据或不同披露阶段之间不连线</title>${grid}${gaps}<path data-daily-industry-path="${escapeHTML(name)}" d="${path}" fill="none" stroke="${reconstructionColor(name)}" stroke-width="2.5"/><line x1="${x(view.selected)}" x2="${x(view.selected)}" y1="${top}" y2="${bottom}" stroke="#17324d" stroke-width="1.2"/>${selected}${ticks}</svg>`;
+  const selected=`<circle data-daily-marker data-high="${high}" visibility="${Number.isFinite(value)?'visible':'hidden'}" cx="${x(view.point?.date||view.selected)}" cy="${y(value||0)}" r="4.5" fill="${reconstructionColor(name)}"><title>${view.point?.date||view.selected} ${escapeHTML(name)} ${Number.isFinite(value)?pct(value,4):'—'}</title></circle>`;
+  return `<svg class="daily-industry-chart reconstruction-chart" viewBox="0 0 ${width} 320" role="img" aria-label="${escapeHTML(name)}占基金净资产的每日估计"><title>${escapeHTML(name)}每日估计；缺数据或不同披露阶段之间不连线</title>${grid}${gaps}<path data-daily-industry-path="${escapeHTML(name)}" d="${path}" fill="none" stroke="${reconstructionColor(name)}" stroke-width="2.5"/><line data-review-cursor="true" x1="${x(view.selected)}" x2="${x(view.selected)}" y1="${top}" y2="${bottom}" stroke="#17324d" stroke-width="1.2"/>${selected}${ticks}</svg>`;
 }
 
 function dailyFilterPanel(daily,options={},error='') {
-  const intro='<div class="daily-explorer-head"><div><h2>每日配置估计</h2><p>悬停查看当日配置，点选行业看走势。模型估计 · 占基金净值。</p></div></div>';
+  const intro='<div class="daily-explorer-head"><div><h2>每日配置估计</h2><p>估计占基金净值的比例 · 选择行业查看走势</p></div></div>';
   if(!daily) return `<section class="daily-explorer">${intro}<div class="simulation-empty-card daily-explorer-empty" data-model-state="${error?'error':options.pending?'loading':'unavailable'}" role="${error?'alert':'status'}"><p>${error?'每日估计没有加载成功，可以重新试一次。':options.pending?'正在加载每日估计，请稍候…':'这只基金暂时没有每日估计结果。'}</p>${error?`<button type="button" class="text-button" data-model-retry="daily">重新加载每日估计</button><details class="simulation-method"><summary>查看加载失败原因</summary><p>${escapeHTML(error)}</p></details>`:''}</div></section>`;
   let view;
   try{view=dailyFilterViewModel(daily,options);}catch(invalid){return `<section class="daily-explorer">${intro}<div class="simulation-empty-card daily-explorer-empty" data-model-state="invalid" role="alert"><p>日期数据存在冲突，暂时无法展示。</p><p>${escapeHTML(invalid.message)}</p></div></section>`;}
   const issueText=(daily.issues||[]).map(comparisonIssueText).join('；')||daily.summary?.reason||'未提供具体原因。';
   if(!view.dates.length)return `<section class="daily-explorer">${intro}<div class="simulation-empty-card daily-explorer-empty" data-model-state="unavailable"><p>这只基金暂时没有每日估计结果，不表示仓位为 0。</p><p>本次数据截止 ${escapeHTML(daily.end)}。</p><details class="simulation-method"><summary>查看没有结果的原因</summary><p>${escapeHTML(issueText)}</p></details></div></section>`;
   const chartData={segments:daily.segments.map(s=>({...s,method:'filter',disclosures:[]})),stock_names:{},axis_start:view.start,axis_end:view.end,coverage_gaps:view.gaps};
-  const chart=view.points.length?(view.industry?dailyIndustryChart(view,view.industry):reconstructionStackChart(chartData,view.points,view.keys,'1',view.selected,'nav',false,{width:window.innerWidth<=760?420:720}).replace(/aria-label="[^"]*"/, 'aria-label="每日行业与资产估计，占基金净资产；缺数据不连线"').replace(/<title>[^<]*<\/title>/, '<title>色带是每日行业与资产估计，占基金净资产；缺数据不连线</title>')):'<div class="simulation-empty-card daily-explorer-empty" data-model-state="out-of-range"><p>这段时间没有每日估计，可选择“全部历史”查看已有结果。</p></div>';
+  const chart=view.points.length?(view.industry?dailyIndustryChart(view,view.industry):reconstructionStackChart(chartData,view.points,view.keys,'1',view.selected,'nav',false,{interactive:true,width:window.innerWidth<=760?420:720}).replace(/aria-label="[^"]*"/, 'aria-label="每日行业与资产估计，占基金净资产；缺数据不连线"').replace(/<title>[^<]*<\/title>/, '<title>色带是每日行业与资产估计，占基金净资产；缺数据不连线</title>')):'<div class="simulation-empty-card daily-explorer-empty" data-model-state="out-of-range"><p>这段时间没有每日估计，可选择“全部历史”查看已有结果。</p></div>';
   const rows=[...daily.names].sort((a,b)=>view.point?view.point.groups[b]-view.point.groups[a]:0),search=String(options.search||''),query=search.trim().toLocaleLowerCase();
   const matching=rows.filter(name=>name.toLocaleLowerCase().includes(query)).length;
   const displayWeight=value=>value>0&&value<.0001?pct(value,4):pct(value,2);
   const ranking=rows.map(name=>{const value=view.point?.groups[name],hasValue=Number.isFinite(value),selected=view.industry===name;return `<li data-daily-row="${escapeHTML(name)}"${name.toLocaleLowerCase().includes(query)?'':' hidden'}><button type="button" class="daily-allocation-row${selected?' active':''}" data-daily-industry="${escapeHTML(name)}" aria-pressed="${selected}" aria-label="${escapeHTML(name)}，${hasValue?pct(value,4):'没有结果'}，查看走势"><span class="daily-allocation-name"><i style="background:${reconstructionColor(name)}" aria-hidden="true"></i>${escapeHTML(name)}</span><span class="daily-allocation-track" aria-hidden="true">${hasValue?`<i class="daily-allocation-bar" style="width:${Math.max(0,Math.min(100,value*100))}%;background:${reconstructionColor(name)}"></i>`:''}</span><strong class="daily-allocation-value" title="${hasValue?pct(value,4):'没有结果'}" data-daily-value="${hasValue?value:''}">${hasValue?displayWeight(value):'—'}</strong></button></li>`;}).join('');
   const value=view.industry&&view.point?view.point.groups[view.industry]:null;
   const unknownWeight=view.point?.groups['未知残余'];
-  const unknownNote=Number.isFinite(unknownWeight)&&unknownWeight>0?`<p class="method-note" data-kalman-unknown-note>有 ${displayWeight(unknownWeight)} 的股票仓位暂时不能归到具体行业，单列为“未知残余”，没有摊入已知行业。</p>`:'';
+  const unknownNote=`<p class="method-note" data-kalman-unknown-note${unknownWeight>0?'':' hidden'}>${unknownWeight>0?`有 ${displayWeight(unknownWeight)} 的股票仓位暂时不能归到具体行业，已计入 A 股估计，没有摊入已知行业。`:''}</p>`;
   const dateText=view.point?`正在查看 <strong>${escapeHTML(view.selected)}</strong>${view.point.date!==view.selected?`，对应最近一次结果 <strong>${escapeHTML(view.point.date)}</strong>`:''}`:`<strong>${escapeHTML(view.selected)}</strong> 没有可用估计；“—”不表示仓位为 0`;
   return `<section class="daily-explorer">${intro}<p class="simulation-date-note">最近有结果的日期：<strong>${view.latest}</strong>${daily.end!==view.latest?`；此后暂缺估计，数据检查至 ${escapeHTML(daily.end)}`:''}。</p>
     <div class="daily-explorer-controls"><label>时间范围 <select data-daily-range>${[['1','最近1年'],['3','最近3年'],['5','最近5年'],['all','全部历史']].map(([key,label])=>`<option value="${key}"${view.range===key?' selected':''}>${label}</option>`).join('')}</select></label><label>查看日期 <input type="date" data-daily-date min="${view.start}" max="${view.end}" value="${view.selected}"></label><div class="daily-date-buttons"><button type="button" data-daily-date-step="previous" data-daily-target-date="${view.previous}" aria-label="上一个有估计的日期"${view.previous?'':' disabled'}>上一日</button><button type="button" data-daily-date-step="next" data-daily-target-date="${view.next}" aria-label="下一个有估计的日期"${view.next?'':' disabled'}>下一日</button><button type="button" data-daily-date-step="latest" data-daily-target-date="${view.latest}" data-daily-target-range="${view.latest<view.start?'all':''}">最新</button></div></div>
-    <p class="daily-explorer-date" role="status">${dateText}。</p>${unknownNote}<div class="daily-explorer-layout"><article class="subpanel daily-explorer-chart"><div class="daily-chart-controls"><button type="button" data-daily-industry="" class="text-button${view.industry?'':' active'}" aria-pressed="${!view.industry}">整体配置</button><label>查看行业走势 <select data-daily-industry-select><option value="">整体配置</option>${daily.names.map(name=>`<option value="${escapeHTML(name)}"${name===view.industry?' selected':''}>${escapeHTML(name)}</option>`).join('')}</select></label></div><h3>${view.industry?`${escapeHTML(view.industry)}${Number.isFinite(value)?` · ${displayWeight(value)}`:''}`:'配置随时间的变化'}</h3><p class="simulation-chart-description">${view.industry?'纵轴是该行业或资产占基金净资产的比例。':'色带表示行业与资产占比，债券在最上层。'}</p><div data-daily-chart>${chart}</div><p class="method-note">移动鼠标或手指查看日期与配置；左右方向键逐日查看。灰色区间为暂无结果。</p></article>
-    <article class="subpanel daily-explorer-ranking"><h3>${view.point?`${view.point.date} · 配置明细`:'该日暂无配置明细'}</h3><p class="method-note">按占比从高到低排列，点击一行查看走势，向下滚动可查全部。</p><label class="daily-explorer-search">查找行业或资产 <input type="search" data-daily-search value="${escapeHTML(search)}" placeholder="例如：电子、医药、港股、债券" autocomplete="off"></label><p class="daily-search-count" data-daily-search-count role="status">显示 ${matching} / ${rows.length} 项，可滚动查看全部</p><ul class="daily-allocation-list" aria-label="当日配置，可滚动查看全部行业">${ranking}</ul><p class="empty-copy" data-daily-search-empty${matching?' hidden':''}>没有匹配的行业或资产，可缩短关键词。</p></article></div>
-    <details class="simulation-method"><summary>查看估计方法和没有结果的原因</summary><p>使用 Event-P Filter 逐日估计，比例均占基金净资产，没有重新归一到100%。出现“未知残余”时，表示这部分股票仓位暂时无法归到具体行业；它使用市场代理收益，不代表已经识别出新的持仓。港股和债券只估计总体比例，不能还原个股、个券。不同披露阶段分别计算，缺数据的时段不沿用旧值。休市日可对应最近一次有结果的日期。历史数据没有逐日留档，这些结果不等于当时保存的实盘预测。</p><p>${escapeHTML((daily.issues||[]).map(comparisonIssueText).join('；')||'未记录其他异常。')}</p></details></section>`;
+    ${view.dateAdjusted?'<p class="rv-warning" data-date-adjusted>输入日期无效或超出所选范围，已定位到当前范围内的最新日期。</p>':''}<p class="daily-explorer-date" role="status">${dateText}</p><div class="rv" data-exposure>${window.FilterViews?.exposure(view,daily)||""}</div>${unknownNote}${window.FilterViews?.stockShell(options.stockOpen)||""}<div class="daily-explorer-layout"><article class="subpanel daily-explorer-chart"><div class="daily-chart-controls"><button type="button" data-daily-industry="" class="text-button${view.industry?'':' active'}" aria-pressed="${!view.industry}">整体配置</button><label>查看行业走势 <select data-daily-industry-select><option value="">整体配置</option>${daily.names.map(name=>`<option value="${escapeHTML(name)}"${name===view.industry?' selected':''}>${escapeHTML(name)}</option>`).join('')}</select></label></div><h3>${view.industry?`${escapeHTML(view.industry)}${Number.isFinite(value)?` · ${displayWeight(value)}`:''}`:'配置随时间的变化'}</h3><p class="simulation-chart-description">${view.industry?'纵轴是该行业或资产占基金净资产的比例。':'色带表示行业与资产占比，债券在最上层。'}</p><div data-daily-chart>${chart}</div><p class="method-note">移动鼠标或轻触图表查看配置，左右方向键逐日查看。灰色区间缺少估计，白色分隔处为模型分段。</p></article>
+    <article class="subpanel daily-explorer-ranking"><h3>${view.point?`${view.point.date} · 配置明细`:'该日暂无配置明细'}</h3>${window.FilterViews?.rankControls(view)||""}<label class="daily-explorer-search">查找行业或资产 <input type="search" data-daily-search value="${escapeHTML(search)}" placeholder="例如：电子、医药、港股、债券" autocomplete="off"></label><p class="daily-search-count" data-daily-search-count role="status">显示 ${matching} / ${rows.length} 项，可滚动查看全部</p><ul class="daily-allocation-list" aria-label="当日配置，可滚动查看全部行业">${ranking}</ul><p class="empty-copy" data-daily-search-empty${matching?' hidden':''}>没有匹配的行业或资产，可缩短关键词。</p></article></div>
+    <details class="simulation-method"><summary>查看估计方法和没有结果的原因</summary><p>使用 Event-P Filter 逐日估计，比例均占基金净资产。模型没有强制各项合计为 100%，无法用差额推算现金仓位。出现“未知残余”时，表示这部分股票仓位暂时无法归到具体行业；它使用市场代理收益，不代表已经识别出新的持仓。港股和债券只估计总体比例，不能还原个股、个券。不同披露阶段分别计算，缺数据的时段不沿用旧值。休市日可对应最近一次有结果的日期。历史数据没有逐日留档，这些结果不等于当时保存的实盘预测。</p><p>${escapeHTML((daily.issues||[]).map(comparisonIssueText).join('；')||'未记录其他异常。')}</p></details></section>`;
 }
 
 function bindDailyFilterExplorer(target,daily,options,onChange) {
@@ -4181,63 +4150,117 @@ function bindDailyFilterExplorer(target,daily,options,onChange) {
   });
   const svg=target.querySelector('[data-daily-chart]')?.querySelector('svg');
   if(!svg||!daily)return;
+  const chartView=dailyFilterViewModel(daily,options);
+  window.FilterViews?.bindRanking(target,daily,onChange,()=>dailyFilterViewModel(daily,options));
+  window.FilterViews?.bindStock(target,chartView,daily,async retry=>{
+    const code=daily.code;
+    const holdings=()=>window.FUND_HOLDING_HISTORY?.[code];
+    const raw=holdings()&&!retry?holdings():loadDataScript(
+      `https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/holdings/${encodeURIComponent(code)}.js?v=${DASHBOARD_DATA_VERSION}${retry?'&_refresh='+Date.now():''}`,
+      `${code} 总仓校准所需的已披露持仓`,holdings);
+    const [hold,calendar]=await Promise.all([raw,loadDashboardAsset('common_benchmarks.js',retry&&!window.FUND_COMMON_BENCHMARKS)]);
+    return {detail:window.FUND_DETAIL_DATA?.[code],hold,market:calendar?.benchmarks?.['000300.SH']?.series};
+  },open=>{options.stockOpen=open;});
+  const timestamps=chartView.visibleDates.map(d=>Date.parse(d));
   const selectDate=event=>{
     const matrix=svg.getScreenCTM();if(!matrix)return;
     const cursor=svg.createSVGPoint();cursor.x=event.clientX;cursor.y=event.clientY;
     const local=cursor.matrixTransform(matrix.inverse()),width=svg.viewBox.baseVal.width,left=48,right=width-15;
     if(local.x<left||local.x>right||local.y<32||local.y>280)return;
-    const view=dailyFilterViewModel(daily,options),stamp=Date.parse(view.start)+(local.x-left)/(right-left)*(Date.parse(view.end)-Date.parse(view.start));
+    const view=chartView,stamp=Date.parse(view.start)+(local.x-left)/(right-left)*(Date.parse(view.end)-Date.parse(view.start));
     const day=new Date(Math.round(stamp/86400000)*86400000).toISOString().slice(0,10);
-    const date=view.gaps.some(g=>day>=g.start&&day<=g.end)?day:view.visibleDates.reduce((best,d)=>!best||Math.abs(Date.parse(d)-stamp)<Math.abs(Date.parse(best)-stamp)?d:best,'');
-    if(date)return date;
+    if(view.gaps.some(g=>day>=g.start&&day<=g.end))return day;
+    let lo=0,hi=timestamps.length;
+    while(lo<hi){const mid=(lo+hi)>>>1;if(timestamps[mid]<stamp)lo=mid+1;else hi=mid;}
+    if(lo>0&&(lo===timestamps.length||stamp-timestamps[lo-1]<=timestamps[lo]-stamp))lo--;
+    return view.visibleDates[lo];
   };
-  let selected=options.date||'';
-  const update=date=>{
-    if(!date||date===selected)return;selected=date;options.date=date;
-    onChange({date},false);
+  let selected=chartView.selected,previewed=false;
+  const displayWeight=value=>value>0&&value<.0001?pct(value,4):pct(value,2);
+  const commit=()=>{if(previewed){previewed=false;onChange({date:selected},false);}};
+  const update=(date,preview=false)=>{
+    if(!date||date===selected){if(!preview)commit();return;}
+    selected=date;options.date=date;previewed=preview;
+    target.querySelector('[data-date-adjusted]')?.remove?.();
+    onChange({date},false,preview);
     const view=dailyFilterViewModel(daily,options),input=target.querySelector('[data-daily-date]');if(input)input.value=date;
     const label=target.querySelector('.daily-explorer-date');if(label)label.textContent=view.point?`正在查看 ${date} · 对应结果 ${view.point.date}`:`${date} 暂无估计`;
     const title=target.querySelector('.daily-explorer-ranking h3');if(title)title.textContent=view.point?`${view.point.date} · 配置明细`:'该日暂无配置明细';
     const list=target.querySelector('.daily-allocation-list');
     const rows=[...target.querySelectorAll('[data-daily-row]')];
-    rows.forEach(row=>{const name=row.dataset.dailyRow,v=view.point?.groups[name],value=row.querySelector('.daily-allocation-value');let bar=row.querySelector('.daily-allocation-bar');if(value){value.textContent=Number.isFinite(v)?pct(v,2):'—';value.title=Number.isFinite(v)?pct(v,4):'没有结果';value.dataset.dailyValue=Number.isFinite(v)?v:'';}if(!bar&&Number.isFinite(v)){const track=row.querySelector('.daily-allocation-track');if(track){const added=document.createElement('i');added.className='daily-allocation-bar';added.style.background=reconstructionColor(name);track.append(added);bar=added;}}if(bar)bar.style.width=`${Number.isFinite(v)?Math.max(0,Math.min(100,v*100)):0}%`;});
-    rows.sort((a,b)=>(view.point?.groups[b.dataset.dailyRow]??-Infinity)-(view.point?.groups[a.dataset.dailyRow]??-Infinity)).forEach(row=>list?.append(row));
+    if(view.rankBy!=='delta')rows.forEach(row=>{const name=row.dataset.dailyRow,v=view.point?.groups[name],value=row.querySelector('.daily-allocation-value');let bar=row.querySelector('.daily-allocation-bar');row.querySelector('button')?.setAttribute('aria-label',`${name}，${Number.isFinite(v)?pct(v,4):'没有结果'}，查看走势`);if(value){value.textContent=Number.isFinite(v)?displayWeight(v):'—';value.title=Number.isFinite(v)?pct(v,4):'没有结果';value.dataset.dailyValue=Number.isFinite(v)?v:'';}if(!bar&&Number.isFinite(v)){const track=row.querySelector('.daily-allocation-track');if(track){const added=document.createElement('i');added.className='daily-allocation-bar';added.style.background=reconstructionColor(name);track.append(added);bar=added;}}if(bar)bar.style.width=`${Number.isFinite(v)?Math.max(0,Math.min(100,v*100)):0}%`;});
+    if(list && view.rankBy!=='delta'){
+      rows.sort((a,b)=>(view.point?.groups[b.dataset.dailyRow]??-Infinity)-(view.point?.groups[a.dataset.dailyRow]??-Infinity));
+      rows.forEach((row,i)=>{if(list.children[i]!==row)list.insertBefore(row,list.children[i]||null);});
+    }
     let line=svg.querySelector('[data-review-cursor]')||svg.querySelector('line[stroke="#17324d"][stroke-width="1.2"]');if(!line){line=document.createElementNS('http://www.w3.org/2000/svg','line');line.setAttribute('data-review-cursor','true');line.setAttribute('y1','32');line.setAttribute('y2','280');line.setAttribute('stroke','#174d42');line.setAttribute('stroke-width','1.5');line.setAttribute('pointer-events','none');svg.append(line);}
     const x=48+(Date.parse(date)-Date.parse(view.start))/Math.max(1,Date.parse(view.end)-Date.parse(view.start))*(svg.viewBox.baseVal.width-63);line.setAttribute('x1',x);line.setAttribute('x2',x);
+    window.FilterViews?.updateExplorer(target,view,daily,svg,x,displayWeight);
     target.querySelectorAll('[data-daily-date-step]').forEach(button=>{const kind=button.dataset.dailyDateStep;if(kind==='previous'||kind==='next'){button.dataset.dailyTargetDate=view[kind];button.disabled=!view[kind];}});
   };
   svg.setAttribute('tabindex','0');svg.setAttribute('aria-label','每日估计，移动指针或左右方向键查看日期和配置');
-  svg.addEventListener('pointermove',event=>update(selectDate(event)));
-  svg.addEventListener('pointerdown',event=>update(selectDate(event)));
-  svg.addEventListener('click',event=>update(selectDate(event)));
-  svg.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const view=dailyFilterViewModel(daily,options);update(event.key==='Home'?view.visibleDates[0]:event.key==='End'?view.latest:event.key==='ArrowLeft'?view.previous:view.next);});
+  // Hover updates visuals locally. Commit on leave, click or key press to avoid
+  // saturating the browser's history.replaceState rate limit.
+  let queued=null,frame=0;
+  const flushMove=()=>{frame=0;if(queued){const event=queued;queued=null;update(selectDate(event),true);}};
+  const cancelMove=()=>{queued=null;if(frame)window.cancelAnimationFrame(frame);frame=0;};
+  svg.addEventListener('pointermove',event=>{
+    if(event.pointerType==='touch'||event.buttons)return;
+    queued=event;
+    if(!window.requestAnimationFrame)flushMove();
+    else if(!frame)frame=window.requestAnimationFrame(flushMove);
+  });
+  svg.addEventListener('pointerleave',()=>{flushMove();commit();});
+  svg.addEventListener('pointerdown',event=>{cancelMove();if(event.pointerType!=='touch')update(selectDate(event));});
+  svg.addEventListener('click',event=>{cancelMove();update(selectDate(event));});
+  svg.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();cancelMove();const view=dailyFilterViewModel(daily,options);update(event.key==='Home'?view.visibleDates[0]:event.key==='End'?view.latest:event.key==='ArrowLeft'?view.previous:view.next);});
 
 }
 
 function bindCombinedEquitySimulation(target, current=null, historical=null, historicalError='', eventp=null, eventpError='', code=fundCode) {
   const params=new URLSearchParams(location.search);
-  let mode=['comparison','eventp','history','current'].includes(params.get('simMode')) ? params.get('simMode') : 'comparison';
+  let mode=['comparison','validation','eventp','history','current'].includes(params.get('simMode')) ? params.get('simMode') : 'comparison';
   let eventpDate=params.get('eventpDate')||'';
-  let researchToolsOpen=mode!=='comparison';
+  let matchDate=params.get('matchDate')||'';
+  let researchToolsOpen=!['comparison','validation'].includes(mode);
   // Each model owns its loading state: a failed legacy pilot must not hide the daily Filter.
   const state = (value=null, error='') => ({value,error,pending:false});
-  const resources = {current:state(current),history:state(historical,historicalError),eventp:state(eventp,eventpError),daily:state(),stocks:state()};
-  const loaders = {current:()=>loadEquitySimulation(code),history:()=>loadEquityReconstruction(code),eventp:()=>loadEquityEventP(code),daily:()=>loadFullFilterDaily(code),stocks:()=>loadCurrentFilterHoldings(code)};
-  const dependencies = {comparison:['daily','stocks'],eventp:['eventp'],history:['history'],current:['current']};
-  const labels = {current:'旧试点',history:'历史接续',eventp:'披露验证',daily:'逐日估计',stocks:'当前个股估计'};
+  const resources = {current:state(current),history:state(historical,historicalError),eventp:state(eventp,eventpError),daily:state(),stocks:state(),calendar:state()};
+  const loaders = {current:()=>loadEquitySimulation(code),history:()=>loadEquityReconstruction(code),eventp:retry=>loadEquityEventP(code,retry),daily:retry=>loadFullFilterDaily(code,retry),stocks:retry=>loadCurrentFilterHoldings(code,retry),calendar:async retry=>{
+    const obj=await loadDashboardAsset('common_benchmarks.js',retry);
+    const days=obj?.benchmarks?.['000300.SH']?.series;
+    if(!Array.isArray(days)||!days.length)throw new Error('无法核对报告期末交易日。');
+    return obj;
+  }};
+  const dependencies = {comparison:['daily','stocks'],validation:['daily','eventp','calendar'],eventp:['eventp'],history:['history'],current:['current']};
+  const labels = {current:'旧试点',history:'历史接续',eventp:'披露验证',daily:'逐日估计',stocks:'当前个股估计',calendar:'报告期交易日'};
   const options={view:['1','2','3','stocks'].includes(params.get('historyView'))?params.get('historyView'):'1',range:['1','3','5','all'].includes(params.get('historyRange'))?params.get('historyRange'):'all',count:params.get('historyCount')==='all'?'all':'12',date:params.get('historyDate')||'',basis:params.get('simBasis')==='equity'?'equity':'nav'};
-  const dailyOptions={range:['1','3','5','all'].includes(params.get('historyRange'))?params.get('historyRange'):'1',date:params.get('historyDate')||'',industry:params.get('dailyIndustry')||'',search:params.get('dailySearch')||'',autoRange:!params.has('historyRange')&&!params.has('historyDate')};
+  const dailyOptions={rankBy:params.get('dailyRank')==='delta'?'delta':'weight',dailyStep:params.get('dailyStep')==='20'?'20':'5',range:['1','3','5','all'].includes(params.get('historyRange'))?params.get('historyRange'):params.has('historyDate')?'all':'1',date:params.get('historyDate')||'',industry:params.get('dailyIndustry')||'',search:params.get('dailySearch')||'',autoRange:!params.has('historyRange')&&!params.has('historyDate')};
   const ensure = (key, retry=false) => {
     const item=resources[key];
     if(item.pending || !retry && (item.value || item.error)) return;
     item.pending=true; item.error='';
     if(retry) item.value=null;
-    Promise.resolve().then(loaders[key]).then(value=>{item.value=value;}).catch(error=>{item.error=error.message;}).finally(()=>{
+    Promise.resolve().then(()=>loaders[key](retry)).then(value=>{item.value=value;}).catch(error=>{item.error=error.message;}).finally(()=>{
       item.pending=false;
-      if(dependencies[mode].includes(key)) render();
+      if(!dependencies[mode].includes(key)||target.isConnected===false)return;
+      if(key==='stocks'&&mode==='comparison'&&resources.daily.value){
+        const stockPanel=target.querySelector('[data-latest-stocks]');
+        if(stockPanel?.nodeType===1){
+          stockPanel.innerHTML=currentFilterHoldingsPanel(item.value,resources.daily.value,false,item.error);
+          bindRetries(stockPanel);
+          return;
+        }
+      }
+      render();
     });
   };
   const ensureMode = () => dependencies[mode].forEach(key=>ensure(key));
+  const bindRetries=container=>{
+    container.querySelector('[data-current-filter-refresh]')?.addEventListener('click',()=>{ensure('daily',true);ensure('stocks',true);render();});
+    container.querySelectorAll('[data-model-retry]').forEach(b=>b.addEventListener('click',()=>{ensure(b.dataset.modelRetry,true);render();}));
+  };
+  let mountedMode='';
   const errorPanel = key => `<article class="subpanel"><p class="empty-copy" role="alert">${escapeHTML(resources[key].error)}</p><button type="button" class="text-button" data-model-retry="${key}">重试${labels[key]}</button></article>`;
   const render=()=>{
     const history=resources.history.value;
@@ -4245,13 +4268,45 @@ function bindCombinedEquitySimulation(target, current=null, historical=null, his
     const eventp=resources.eventp.value;
     const daily=resources.daily.value;
     const meta=history?.index?.funds?.[code];
-    const tools=`<details class="simulation-research-tools" data-research-tools${researchToolsOpen?' open':''}><summary>更多研究工具</summary><div class="simulation-tabs" role="group" aria-label="其他研究工具"><button type="button" data-model-mode="eventp" class="${mode==='eventp'?'active':''}" aria-pressed="${mode==='eventp'}">披露验证</button><button type="button" data-model-mode="history" class="${mode==='history'?'active':''}" aria-pressed="${mode==='history'}">细行业与个股 · 历史接续</button><button type="button" data-model-mode="current" class="${mode==='current'?'active':''}" aria-pressed="${mode==='current'}">旧试点 · 无调仓对照</button></div><p class="method-note">这些是独立的研究结果，方法与截止日期可能不同。披露验证用于核对公布后的实际持仓；历史接续和旧试点保留原研究口径。</p></details>`;
-    target.innerHTML=mode==='comparison'?`<div data-model-content></div>${tools}`:`<button type="button" class="text-button daily-explorer-back" data-model-mode="comparison">返回每日估计</button>${tools}<div data-model-content></div>`;
+    const tools=`<details class="simulation-research-tools" data-research-tools${researchToolsOpen?' open':''}><summary>其他研究工具 · 历史接续与旧试点</summary><div class="simulation-tabs" role="group" aria-label="其他研究工具"><button type="button" data-model-mode="eventp" class="${mode==='eventp'?'active':''}" aria-pressed="${mode==='eventp'}">旧版披露验证</button><button type="button" data-model-mode="history" class="${mode==='history'?'active':''}" aria-pressed="${mode==='history'}">细行业与个股 · 历史接续</button><button type="button" data-model-mode="current" class="${mode==='current'?'active':''}" aria-pressed="${mode==='current'}">旧试点 · 无调仓对照</button></div><p class="method-note">这些是独立的研究结果，方法与截止日期可能不同。当前 corrected-v2 的验证请使用上方“披露核对”。</p></details>`;
+    const primary=['comparison','validation'].includes(mode);
+    const switcher=`<div class="rv model-switch"><div class="rv-choices" role="group" aria-label="卡尔曼仓位分析">${[['comparison','每日估计'],['validation','披露核对']].map(([key,label])=>`<button type="button" data-model-mode="${key}" aria-pressed="${key===mode}">${label}</button>`).join('')}</div><span>${primary?'卡尔曼滤波 · corrected-v2 · 历史回放':'旧版研究 · 独立口径'}</span></div>`;
+    const newShell=mountedMode!==mode||!target.querySelector('[data-model-content]');
+    if(newShell){
+      mountedMode=mode;
+      target.innerHTML=primary?`${switcher}<div data-model-content></div>${tools}`:`${switcher}${tools}<div data-model-content></div>`;
+    }
     const body=target.querySelector('[data-model-content]');
     if(mode==='comparison') {
-      if(daily&&dailyOptions.autoRange){dailyOptions.range=dailyFilterViewModel(daily,dailyOptions).range;dailyOptions.autoRange=false;}
-      body.innerHTML=dailyFilterPanel(daily,{...dailyOptions,pending:resources.daily.pending},resources.daily.error)+currentFilterHoldingsPanel(resources.stocks.value,daily,resources.stocks.pending,resources.stocks.error);
-      bindDailyFilterExplorer(body,daily,dailyOptions,(changes,rerender=true)=>{Object.assign(dailyOptions,changes);if('range' in changes||'date' in changes)dailyOptions.autoRange=false;syncURL();if(rerender)render();});
+      if(daily&&dailyOptions.autoRange){
+        try {dailyOptions.range=dailyFilterViewModel(daily,dailyOptions).range;}
+        catch { /* dailyFilterPanel presents the validation error. */ }
+        dailyOptions.autoRange=false;
+      }
+      const latest=daily?.segments?.at(-1)?.dates?.at(-1);
+      let older=!!dailyOptions.date&&dailyOptions.date!==latest,correctDate='';
+      if(daily)try{
+        const view=dailyFilterViewModel(daily,dailyOptions);
+        older=!view.point||view.selected!==view.latest;
+        if(view.dateAdjusted&&view.dates.length)correctDate=view.selected;
+      }catch {older=true;}
+      body.innerHTML=dailyFilterPanel(daily,{...dailyOptions,pending:resources.daily.pending},resources.daily.error)+
+        `<div class="rv-note-latest" data-current-only${older?'':' hidden'}>个股估计仅提供 ${escapeHTML(latest||'最新')} 的结果。<button type="button" data-back-to-latest>返回最新日期</button></div><div data-latest-stocks${older?' hidden':''}>${currentFilterHoldingsPanel(resources.stocks.value,daily,resources.stocks.pending,resources.stocks.error)}</div>`;
+      if(correctDate){dailyOptions.date=correctDate;syncURL();}
+      body.querySelector('[data-back-to-latest]')?.addEventListener('click',()=>{dailyOptions.date=latest;dailyOptions.autoRange=true;update();});
+      bindDailyFilterExplorer(body,daily,dailyOptions,(changes,rerender=true,preview=false)=>{
+        Object.assign(dailyOptions,changes);
+        if('range' in changes||'date' in changes)dailyOptions.autoRange=false;
+        if(!preview)syncURL();
+        if(rerender)render();
+      });
+    } else if(mode==='validation'){
+      const failed=dependencies.validation.find(k=>resources[k].error);
+      if(failed)body.innerHTML=errorPanel(failed);
+      else if(!daily||!eventp||!resources.calendar.value)body.innerHTML='<p class="empty-copy" role="status">正在匹配估计日与披露报告…</p>';
+      else window.FilterViews.bindValidation(body,daily,eventp.data,matchDate,
+        report=>{matchDate=report;syncURL();},
+        date=>{mode='comparison';Object.assign(dailyOptions,{date,range:'all',autoRange:false,industry:'',search:''});update();});
     } else if(resources[mode].error) body.innerHTML=errorPanel(mode);
     else if(mode==='eventp') body.innerHTML=eventp?.index?eventPPanel(eventp.data,eventp.index,eventpDate):'<p class="empty-copy" role="status">正在加载披露期验证…</p>';
     else if(mode==='history') {
@@ -4259,19 +4314,19 @@ function bindCombinedEquitySimulation(target, current=null, historical=null, his
       if(history?.data?.extension_issue) body.innerHTML+='<button type="button" class="text-button" data-model-retry="history">重新加载接续段</button>';
     } else if(current) bindEquitySimulation(body,current.data,current.index);
     else body.innerHTML='<p class="empty-copy" role="status">正在加载原试点对照…</p>';
-    target.querySelector('[data-current-filter-refresh]')?.addEventListener('click',()=>{ensure('daily',true);ensure('stocks',true);render();});
+    bindRetries(target);
     target.querySelector('[data-eventp-date]')?.addEventListener('change',e=>{eventpDate=e.target.value;update();});
-    target.querySelector('[data-research-tools]')?.addEventListener('toggle',event=>{if(event.currentTarget.isConnected!==false)researchToolsOpen=event.currentTarget.open;});
-    target.querySelectorAll('[data-model-mode]').forEach(b=>b.addEventListener('click',()=>{mode=b.dataset.modelMode;if(mode!=='comparison')researchToolsOpen=true;options.basis=new URLSearchParams(location.search).get('simBasis')==='equity'?'equity':'nav';update();}));
-    target.querySelectorAll('[data-model-retry]').forEach(b=>b.addEventListener('click',()=>{ensure(b.dataset.modelRetry,true);render();}));
+    if(newShell)target.querySelector('[data-research-tools]')?.addEventListener('toggle',event=>{if(event.currentTarget.isConnected!==false)researchToolsOpen=event.currentTarget.open;});
+    if(newShell)target.querySelectorAll('[data-model-mode]').forEach(b=>b.addEventListener('click',()=>{mode=b.dataset.modelMode;if(!['comparison','validation'].includes(mode))researchToolsOpen=true;options.basis=new URLSearchParams(location.search).get('simBasis')==='equity'?'equity':'nav';update();}));
     target.querySelectorAll('[data-reconstruction-control]').forEach(c=>c.addEventListener('change',()=>{options[c.dataset.reconstructionControl]=c.value;update();}));
     if(mode==='history') target.querySelector('[data-simulation-basis]')?.addEventListener('change',e=>{options.basis=e.target.value==='equity'?'equity':'nav';update();});
   };
   const syncURL=()=>{
     const url=new URL(location.href);url.searchParams.set('simMode',mode);if(eventpDate)url.searchParams.set('eventpDate',eventpDate);
-    const active=mode==='comparison'?{...options,range:dailyOptions.range,date:dailyOptions.date}:options;
+    if(matchDate)url.searchParams.set('matchDate',matchDate);
+    const active=['comparison','validation'].includes(mode)?{...options,range:dailyOptions.range,date:dailyOptions.date}:options;
     for(const [k,v] of Object.entries(active))url.searchParams.set(k==='basis'?'simBasis':'history'+k[0].toUpperCase()+k.slice(1),v);
-    for(const [key,value] of [['dailyIndustry',dailyOptions.industry],['dailySearch',dailyOptions.search]])value?url.searchParams.set(key,value):url.searchParams.delete(key);
+    for(const [key,value] of [['dailyIndustry',dailyOptions.industry],['dailySearch',dailyOptions.search],['dailyRank',dailyOptions.rankBy==='delta'?'delta':''],['dailyStep',dailyOptions.dailyStep==='20'?'20':'']])value?url.searchParams.set(key,value):url.searchParams.delete(key);
     history.replaceState(null,'',url);
   };
   const update=()=>{syncURL();ensureMode();render();};
@@ -5157,7 +5212,7 @@ function pureBondDisclosedHistoryPanel(fund, detail, kalmanDuration) {
   const history=(detail?.duration_history||[]).filter(r=>isFiniteValue(r.duration)&&Number(r.duration)>=0&&Number(r.duration)<=30);
   const comparisons=kalmanDuration?.core_evaluation?.points||[];
   const byDate=new Map(comparisons.map(r=>[r.report_date,r]));
-  const comparable=new Set(comparisons.filter(r=>!r.excluded_reason&&isFiniteValue(r.actual)).map(r=>r.report_date));
+  const comparable=new Set(comparisons.filter(r=>!r.excluded_reason&&isFiniteValue(r.actual)&&isFiniteValue(r.estimate)).map(r=>r.report_date));
   const model=kalmanDuration?.status==='ok'?downsamplePureBondDuration(kalmanDuration,900,'2018-01-01'):[];
   const series=new Map(model.map(r=>[r.report_date,{...r}]));
   const fullModel=new Map((kalmanDuration?.status==='ok'?kalmanDuration.dates:[]).map((date,index)=>[date,kalmanDuration.duration?.[index]]));
@@ -5174,7 +5229,11 @@ function pureBondDisclosedHistoryPanel(fund, detail, kalmanDuration) {
     series.set(r.date,item);
     const source=r.source==='verified_report_net_assets'?'原报告核验':r.source==='choice_fpdurationbyir'?'Choice利率敏感性字段':'已有报告敏感性历史';
     const reason=matched?'可用于披露对照':kalmanDuration?.status!=='ok'?'暂无有效日频估计':r.date<(kalmanDuration.dates?.[0]||'')?'报告期早于模型估计起点':(reasons[check?.excluded_reason]||'仅展示历史披露，尚不满足严格对照条件');
-    return [escapeHTML(r.date),`${num(r.duration,4)}年`,escapeHTML(source),escapeHTML(reason)];
+    const original = matched && Math.abs(Number(r.duration)-item.disclosed)>.00005
+      ? ' · 原字段 '+num(r.duration,4)+'年' : '';
+    return [escapeHTML(r.date),num(item.disclosed,4)+'年',
+      estimate?escapeHTML(estimate.date):'—',estimate?num(estimate.value,4)+'年':'—',
+      escapeHTML(matched?'同报告期双向利率敏感性核验'+original:source),escapeHTML(reason)];
   });
   const state=detail?.fund?.duration_disclosure||fund.duration_disclosure||{};
   const missing=state.status==='report_without_numeric_sensitivity'?'已核对报告，本期未给出可计算的数值敏感性，不记为0。':state.status==='invalid_numeric_value'?'本期来源数值异常（超出0—30年检查范围），未用于图表，等待核查。':state.status==='source_value_missing'?'本期利率敏感性久期尚未取得；保留历史值，后续自动补查。':'';
@@ -5186,7 +5245,7 @@ function pureBondDisclosedHistoryPanel(fund, detail, kalmanDuration) {
     ${points.length>=2?renderMiniLineChart(points,[{key:'duration',label:'日频估计',color:'#0a7c78',format:'years',hoverKey:'hover_duration',skipMissingFlag:'duration_report_only'},{key:'disclosed',label:'披露久期',color:'#c17729',format:'years',points:true,snap:true}],`${fund.name}日频估计与历史披露久期`,true):'<p class="empty-copy">可用久期点不足以绘图；已有披露见下表。</p>'}
     ${latest.length?`<p class="duration-latest">${escapeHTML(latest.join(' · '))}</p>`:''}
     <p class="method-note">黄色实心点为报告披露久期。移至点附近可同时查看披露值和模型估计；非交易日报告期使用此前最多4天内的估计并注明日期。来源及能否用于误差统计见下表。</p>
-    ${rows.length?`<details><summary>全部历史披露（${rows.length}期）</summary>${renderTable(['报告期','披露久期','来源','对照说明'],rows.reverse())}</details>`:'<p class="method-note">暂未取得可用的历史数值披露。</p>'}
+    ${rows.length?`<details><summary>全部历史披露（${rows.length}期）</summary>${renderTable(['报告期','图示披露久期','估计日','模型估计','披露来源','对照说明'],rows.reverse())}</details>`:'<p class="method-note">暂未取得可用的历史数值披露。</p>'}
   </section>`;
 }
 
@@ -5205,6 +5264,7 @@ function genericPureBondKalmanDurationPanel(fund, detail, kalmanDuration) {
     : null;
   const recentPairs = pairs.slice(-8).reverse().map((item) => [
     escapeHTML(item.reportDate),
+    escapeHTML(item.estimateDate||'—'),
     `${num(item.actual, 2)}年`,
     `${num(item.estimate, 2)}年`,
     `<strong class="${item.error > 0 ? "value-positive" : item.error < 0 ? "value-negative" : ""}">${item.error >= 0 ? "+" : ""}${num(item.error, 2)}年</strong>`,
@@ -5214,12 +5274,17 @@ function genericPureBondKalmanDurationPanel(fund, detail, kalmanDuration) {
   const ambiguous = kalmanDuration.quality?.at(-1)?.duplicate_proxy_active === true
     && Array.isArray(bounds) && bounds.length === 2 && bounds.every(isFiniteValue);
   const poolNote=`<p class="method-note" data-bond-all-scope><strong>覆盖范围：</strong>全部纯债组合 · A/C等份额合并 · 无规模门槛。</p>`;
+  const navEnd=detail?.nav?.at(-1)?.[0]||fund?.performance?.latest_date;
+  const actualEnd=kalmanDuration.dates?.at(-1);
+  const behind=navEnd && actualEnd && navEnd>actualEnd;
+  const cutoffNote=behind?'<p class="rv-warning" data-duration-gap>本基金净值截至 '+escapeHTML(navEnd)+'。久期估计截至 '+escapeHTML(actualEnd)+'，此后估计待补齐。</p>':'';
   const identificationNote = ambiguous
     ? `<p class="simulation-warning">部分债券指数走势相同，暂时无法区分各自仓位。在其他估计不变时，久期范围为 <strong>${num(bounds[0], 2)}—${num(bounds[1], 2)} 年</strong>；这不是置信区间，单点估计不能当成真实久期。</p>` : '';
   return `<article class="subpanel chart-subpanel pure-bond-kalman-panel">
-    <div class="subpanel-heading"><div><h3>日频久期估计</h3><span>卡尔曼滤波 · 仅观测净值 · 仅使用当时已知数据</span></div></div>
+    <div class="subpanel-heading"><div><h3>日频久期估计</h3><span>卡尔曼滤波 · 仅观测净值 · 披露用于事后核对</span></div></div>
+    ${cutoffNote}
     <section class="research-metric-grid metric-six">
-      ${metric("最新估计", `${num(kalmanDuration.duration.at(-1), 2)}年`, meta.end || "—")}
+      ${metric("最新估计", `${num(kalmanDuration.duration.at(-1), 3)}年`, actualEnd || "—")}
       ${metric("估计起点", meta.start || "—")}
       ${metric("参与估计的交易日数", `${Number(meta.observations || 0).toLocaleString()}日`)}
       ${metric("可用于对照的披露期数", `${pairs.length}期`)}
@@ -5228,7 +5293,7 @@ function genericPureBondKalmanDurationPanel(fund, detail, kalmanDuration) {
     </section>
     ${identificationNote}${poolNote}
     ${historical}
-    ${recentPairs.length ? `<div class="subpanel-heading pure-bond-kalman-compare-heading"><div><h3>与披露反推久期对照</h3><span>报告期当日或之前最近交易日</span></div></div>${renderTable(["报告期", "披露反推", "模型估计", "偏差"], recentPairs)}` : '<p class="method-note">当前没有落在模型区间内的有效披露久期可供对照。</p>'}
+    ${recentPairs.length ? `<div class="subpanel-heading pure-bond-kalman-compare-heading"><div><h3>与披露反推久期对照</h3><span>报告期当日或之前最近交易日</span></div></div>${renderTable(["报告期", "估计日", "披露反推", "模型估计", "估计减披露"], recentPairs)}` : '<p class="method-note">当前没有落在模型区间内的有效披露久期可供对照。</p>'}
     <p class="method-note">输入：复权净值与债券指数日收益。半年报、年报披露用于同日对照；单位：年。</p>
   </article>`;
 }
@@ -6375,55 +6440,53 @@ function genericStyleCorrelationContent(fund) {
   const styleRows = ["399370.SZ", "399371.SZ"].map((code) => {
     const find = (key) => correlation?.windows?.[key]?.indices?.find((item) => item.code === code);
     const item = find("5y") || find("3y") || find("1y") || correlation?.indices?.find((value) => value.code === code);
-    return item ? [escapeHTML(item.name), num(find("1y")?.correlation, 3), num(find("3y")?.correlation, 3), num(find("5y")?.correlation ?? item.correlation, 3)] : null;
+    return item ? [escapeHTML(item.name), num(find("1y")?.correlation, 3), num(find("3y")?.correlation, 3), num(find("5y")?.correlation ?? (correlation.windows ? null : item.correlation), 3)] : null;
   }).filter(Boolean);
   return styleRows.length
     ? renderTable(["风格指数", "近1年", "近3年", "近5年"], styleRows)
     : '<p class="empty-copy">风格指数共同样本不足。</p>';
 }
 
+function pairedCorrelationValue(item, daily = false) {
+  const n = item.observations;
+  const sample = Number.isInteger(n) && n > 0
+    ? `<span class="rv-sample-count">${n} ${daily ? "日" : "个月"}</span>` : "";
+  const span = item.first && item.last
+    ? `<small class="rv-pair-dates"><span>${escapeHTML(item.first)}</span> <wbr><span>至 ${escapeHTML(item.last)}</span></small>` : "";
+  return `<span class="rv-pair-value"><strong>${num(item.correlation, 3)}</strong> ${sample}</span>${span}`;
+}
+
 function genericCorrelationSide(fund, data, key, type) {
   const windowData = data?.windows?.[key] || {};
   const source = windowData[type] || (key === "5y" ? data?.[type] : []) || [];
+  const daily = windowData.frequency === "daily_return" || ["1m","3m","6m","ytd"].includes(key);
+  const minimum = windowData.minimum ?? ({"1m":12,"3m":35,"6m":70,ytd:30,"1y":8,"3y":18,"5y":24})[key];
+  const note = `<p class="rv-corr-note">${daily ? "日收益" : "月收益"} · 至少 ${minimum} 个共同${daily ? "观察日" : "月份"}${!daily && data?.as_of ? ` · 当月截至 ${escapeHTML(data.as_of)}` : ""}</p>`;
+  const missing = `<p class="empty-copy">${source.length && type === "peers" ? "榜内暂无仍在当前基金池的同类产品。" : "共同样本不足，或收益无波动。可切换时间窗口。"}</p>`;
   if (type === "peers") {
-    const rows = source.filter(item => FundLifecycle.currentCompareEligible(item.code)).map((item) => {
-      return [
-        escapeHTML(item.code),
-        `<a href="${escapeHTML(detailRoute(item.code))}"><strong>${escapeHTML(item.name)}</strong></a>`,
-        escapeHTML((item.manager || []).join("、") || item.fund_company || "—"),
-        `<strong>${num(item.correlation, 3)}</strong>${fund.category === "active-equity" ? `<button type="button" class="profile-pair-button" data-peer-compare="${escapeHTML(item.code)}" data-compare-range="${escapeHTML(key)}" aria-pressed="false">画像与净值对比</button>` : ""}`,
-      ];
-    });
-    return rows.length ? renderTable(["代码", "名称", "管理人", "相关系数"], rows, "pure-bond-correlation-table") : '<p class="empty-copy">该窗口共同样本不足。</p>';
-  }
-  const fallbackGroup = fund.category === "pure-bond" ? "bond" : "broad_style";
-  const groupOrder = fund.category === "pure-bond"
-    ? ["bond"]
-    : fund.category === "hybrid-bond"
-      ? ["bond", "broad_style", "industry"]
-      : ["broad_style", "industry", "bond"];
-  const groupLabels = {
-    bond: "债券财富指数",
-    broad_style: "宽基与风格指数",
-    industry: "Choice东财一级行业指数",
-  };
-  const scopeLabels = { bond: "财富", broad_style: "价格", industry: "价格" };
-  const groups = new Map();
-  source.forEach((item) => {
-    const group = item.group || fallbackGroup;
-    if (!groups.has(group)) groups.set(group, []);
-    groups.get(group).push(item);
-  });
-  const sections = groupOrder.filter((group) => groups.has(group)).map((group) => {
-    const rows = groups.get(group).map((item) => [
-      escapeHTML(item.code),
-      `<strong>${escapeHTML(item.name)}</strong>`,
-      scopeLabels[group] || "价格",
-      `<strong>${num(item.correlation, 3)}</strong>`,
+    const rows = source.filter(item => FundLifecycle.currentCompareEligible(item.code)).map((item) => [
+      `<a href="${escapeHTML(detailRoute(item.code))}"><strong>${escapeHTML(item.name)}</strong></a><small class="rv-peer-meta">${escapeHTML(item.code)} · ${escapeHTML((item.manager || []).join("、") || item.fund_company || "未披露经理")}</small>`,
+      `${pairedCorrelationValue(item,daily)}${fund.category === "active-equity" ? `<button type="button" class="profile-pair-button" data-peer-compare="${escapeHTML(item.code)}" data-compare-range="${escapeHTML(key)}" aria-pressed="false">画像与净值对比</button>` : ""}`,
     ]);
-    return `<section class="correlation-index-group"><h4>${groupLabels[group] || "其他指数"}</h4>${renderTable(["代码", "名称", "口径", "相关系数"], rows, "pure-bond-correlation-table")}</section>`;
+    return note + (rows.length ? renderTable(["基金 / 经理", "相关系数 / 共同样本"], rows, "pure-bond-correlation-table rv-pairs") : missing);
+  }
+  const groupOrder = fund.category === "pure-bond" ? ["bond"]
+    : fund.category === "hybrid-bond" ? ["bond","broad_style","industry"] : ["broad_style","industry","bond"];
+  const labels = {bond:"债券财富指数", broad_style:"宽基与风格指数", industry:"Choice 东财一级行业指数"};
+  const groups = new Map();
+  for (const row of source) {
+    const group = row.group || (fund.category === "pure-bond" ? "bond" : "broad_style");
+    if (!groups.has(group)) groups.set(group,[]);
+    groups.get(group).push(row);
+  }
+  const sections = groupOrder.filter(group => groups.has(group)).map(group => {
+    const rows = groups.get(group).map(item => [
+      `<strong>${escapeHTML(item.name)}</strong><small class="rv-peer-meta">${escapeHTML(item.code)} · ${group === "bond" ? "财富" : "价格"}</small>`,
+      pairedCorrelationValue(item,daily),
+    ]);
+    return `<section class="correlation-index-group"><h4>${labels[group]}</h4>${renderTable(["指数 / 口径", "相关系数 / 共同样本"], rows, "pure-bond-correlation-table rv-pairs")}</section>`;
   });
-  return sections.length ? sections.join("") : '<p class="empty-copy">该窗口共同样本不足。</p>';
+  return note + (sections.join("") || missing);
 }
 
 async function loadCorrelationPanelData(fund) {
@@ -6438,40 +6501,175 @@ async function loadCorrelationPanelData(fund) {
   };
 }
 
+function correlationScopeBar(kind, first, second) {
+  return `<div class="rv-scope" data-corr-kind="${kind}">
+    <div class="rv-scope-actions" role="group" aria-label="相关性比较范围">
+      <button type="button" data-corr-scope="first" aria-pressed="true">${escapeHTML(first)}</button>
+      <button type="button" data-corr-scope="second" aria-pressed="false">${escapeHTML(second)}</button>
+    </div>
+    <span data-corr-scope-note></span>
+  </div>`;
+}
+
+function correlationParameter(key, value) {
+  const url = new URL(location.href);
+  if(value)url.searchParams.set(key,value);else url.searchParams.delete(key);
+  history.replaceState(history.state,"",url);
+}
+
+function bindCorrelationScope(host, fund, load) {
+  const bar = host.querySelector('[data-corr-kind]');
+  if (!bar || bar.dataset.bound) return;
+  bar.dataset.bound = "true";
+  const equity = bar.dataset.corrKind === "equity";
+  const first = host.querySelector('[data-corr-view="first"]');
+  const second = host.querySelector('[data-corr-view="second"]');
+  const params = new URLSearchParams(location.search);
+  const choice = params.get("corrScope");
+  const initial = equity ? (choice === "profile" || (!choice && params.has("compare"))) : choice === "cohort";
+  const show = (alternate, persist, paired = false) => {
+    first.hidden = alternate;
+    second.hidden = !alternate;
+    bar.querySelectorAll("[data-corr-scope]").forEach(button => {
+      button.setAttribute("aria-pressed", String((button.dataset.corrScope === "second") === alternate));
+    });
+    const guidance = equity
+      ? ["按相关系数降序排列，可独立选择时段", "比较披露持仓、股票风格和投资行为"]
+      : ["九个日频窗口 · 基金日收益按 ±10% 截尾", "按实际共同样本计算，收益不截尾"];
+    bar.querySelector("[data-corr-scope-note]").textContent = guidance[Number(alternate)];
+    if (persist) correlationParameter("corrScope",equity ? (alternate ? "profile" : "returns") : (alternate ? "cohort" : "pool"));
+    if (alternate && load) void load();
+    if (alternate && equity && persist && !paired && !second.querySelector("[data-pair-request]")) {
+      updateProfilePair(fund);
+    }
+    if (alternate && equity) requestAnimationFrame(()=>bindMiniLineCharts());
+  };
+  bar.addEventListener("click",event=>{
+    const button=event.target.closest("[data-corr-scope]");
+    if (button) show(button.dataset.corrScope === "second",true);
+  });
+  if(equity) first.addEventListener("click",event=>{
+    if(event.target.closest('[data-peer-compare]')) show(true,true,true);
+  });
+  show(initial,false);
+}
+
+function bindCorrelationJump(host, a, b) {
+  const left=host.querySelector(a),right=host.querySelector(b);
+  if(!left || !right)return;
+  for(const [start, other, text] of [[left,right,"看指数榜 ↓"],[right,left,"回基金榜 ↑"]]){
+    const panel=start.closest(".subpanel");
+    const line=panel?.querySelector(".rv-corr-head, .subpanel-heading");
+    if(!line || line.querySelector(".rv-corr-jump"))continue;
+    const button=document.createElement("button");
+    button.className="rv-corr-jump";button.type="button";button.textContent=text;
+    button.setAttribute("aria-controls",other.id);
+    button.addEventListener("click",()=>{
+      other.closest(".subpanel")?.scrollIntoView({block:"start"});
+      other.focus({preventScroll:true});
+    });
+    line.querySelector('h3')?.after(button);
+  }
+}
+
+function bindPooledWindows(host) {
+  bindCorrelationJump(host,"#corrWin","#indexCorrWin");
+  for(const [selector,key] of [["#corrWin, [data-bc-window]","poolWindow"],["#indexCorrWin","poolIndexWindow"]]){
+    const menu=host.querySelector(selector);
+    if(!menu)continue;
+    const initial=new URLSearchParams(location.search).get(key);
+    if(initial && [...menu.options].some(item=>item.value===initial)){
+      menu.value=initial;
+      menu.dispatchEvent(new Event("change",{bubbles:true}));
+    }
+    menu.addEventListener("change",()=>correlationParameter(key,menu.value));
+  }
+}
+
+
+function mountBondCorrelation(host, fund) {
+  const pure=fund.category==="pure-bond";
+  const hybrid=fund.category==="hybrid-bond";
+  const cohort=({"primary_bond":"一级债基","secondary_bond":"二级债基",
+                 "pure_bond_short":"短期纯债","pure_bond_long":"中长期纯债"})[fund.internal_category]
+               || (fund.subtype && (pure || hybrid) ? fund.subtype : "转债基金");
+  const initial=pure?"全市场基金":hybrid?"混合债基全池":"转债基金日收益";
+  const box=document.createElement('div');
+  box.dataset.bondCorrelation="true";
+  const pooled=document.createElement('div'),other=document.createElement('div');
+  pooled.dataset.corrView="first";other.dataset.corrView="second";other.hidden=true;
+  pooled.append(...Array.from(host.childNodes));
+  box.innerHTML=correlationScopeBar("bond",initial,cohort+"与指数");
+  box.append(pooled,other);host.append(box);
+  let ready=false,busy=false;
+  const fetch=async()=>{
+    if(ready||busy)return;
+    busy=true;
+    other.innerHTML='<p role="status" class="method-note">正在读取同类产品与代表指数…</p>';
+    try {
+      const errors=await loadCorrelationPanelData(fund);
+      if (!other.isConnected) return;
+      if(errors.correlation)throw new Error(errors.correlation);
+      other.innerHTML=genericCorrelationPanel(fund,errors);
+      bindGenericCorrelation(fund);
+      ready=true;
+    }catch(error){
+      other.innerHTML=`<p role="alert" class="method-note">暂时无法读取同类相关性。${escapeHTML(error.message)}</p><button class="button" type="button" data-corr-retry>重试</button>`;
+      other.querySelector('[data-corr-retry]').addEventListener('click',fetch);
+    }finally{busy=false;}
+  };
+  bindPooledWindows(pooled);
+  bindCorrelationScope(box,fund,fetch);
+}
+
+
 function genericCorrelationPanel(fund, errors = {}) {
   const data = window.FUND_CORRELATION_METRICS?.funds?.[fund.code];
   const profilePeers = fund.category === "active-equity" ? renderProfilePeers(window.FUND_PROFILE_DETAILS?.[fund.code], errors.profile ? `${errors.profile}；可切换到基金画像页重试。` : "") + (!window.FUND_PROFILE_DETAILS?.[fund.code] || (!window.FUND_PROFILE_DETAILS[fund.code].windows && window.FUND_PROFILE_DETAILS[fund.code].status !== "available") ? profilePairShell(fund) : "") : "";
+  const returns = correlationTables(fund,data,errors);
+  if (fund.category !== "active-equity") return returns;
+  return `<div data-correlation-views>${correlationScopeBar("equity","净值相关性","画像与净值对比")}
+      <div data-corr-view="first">${returns}</div>
+      <div data-corr-view="second" hidden>${profilePeers}</div></div>`;
+}
+
+function correlationTables(fund, data, errors) {
   const hasCorrelations = data?.peers?.length || data?.indices?.length || Object.values(data?.windows || {}).some(item => item.peers?.length || item.indices?.length);
-  if (!hasCorrelations) return profilePeers + (errors.correlation ? genericCorrelationLoadingPanel(`${errors.correlation}。刷新页面可重试，不影响上方披露画像。`) : genericPendingPanel(fund, "correlation"));
+  if (!hasCorrelations) return (errors.correlation ? genericCorrelationLoadingPanel(`${errors.correlation}。刷新页面可重试，披露画像仍可单独查看。`) : genericPendingPanel(fund, "correlation"));
   if (["pure-bond", "active-equity", "hybrid-bond"].includes(fund.category) && data.windows && Object.keys(data.windows).length) {
     const windowLabels = { "1m": "近1月", "3m": "近3月", "6m": "近6月", ytd: "今年以来", "1y": "近1年", "3y": "近3年", "5y": "近5年" };
-    const available = Object.keys(data.windows || { "5y": {} }).filter((key) => windowLabels[key]);
+    const available = Object.keys(windowLabels).filter(key => data.windows[key]);
     const selected = available.includes("ytd") ? "ytd" : available.includes("3y") ? "3y" : available.includes("5y") ? "5y" : available[0];
     const options = available.map((key) => `<option value="${key}"${key === selected ? " selected" : ""}>${windowLabels[key]}</option>`).join("");
     return `
-      ${profilePeers}
-      <div class="panel-intro"><div><p class="eyebrow">CORRELATION</p><h2>同类基金与代表指数相关性</h2></div><p>近1/3/6月和今年以来按日收益，近1/3/5年按月收益；左右卡片可独立切换。${fund.category === "pure-bond" ? "纯债指数仅保留含票息再投资的财富口径。" : fund.category === "hybrid-bond" ? "一级/二级债基同时覆盖债券财富指数、权益宽基/风格及一级行业指数。" : "主动权益同时覆盖宽基、大小盘、成长价值及一级行业指数。"}</p></div>
+      <h2 class="sr-only">同类基金与代表指数相关性</h2>
       <div class="research-grid two-column-grid pure-bond-correlation-grid">
-        <article class="subpanel"><div class="subpanel-heading"><div><h3>与其他基金相关性</h3><span>按所选窗口频率 · 正相关TOP</span></div></div><label class="correlation-window-select"><span class="sr-only">其他基金相关性窗口</span><select id="generic-peer-correlation-window">${options}</select></label><div id="generic-peer-correlation-output">${genericCorrelationSide(fund, data, selected, "peers")}</div></article>
-        <article class="subpanel"><div class="subpanel-heading"><div><h3>与其他指数相关性</h3><span>${fund.category === "pure-bond" ? "vs 各类中债财富指数" : fund.category === "hybrid-bond" ? "vs 债券财富、权益与行业指数" : "vs 宽基、风格与行业指数"} · 分组正相关TOP</span></div></div><label class="correlation-window-select"><span class="sr-only">其他指数相关性窗口</span><select id="generic-index-correlation-window">${options}</select></label><div id="generic-index-correlation-output">${genericCorrelationSide(fund, data, selected, "indices")}</div></article>
+        <article class="subpanel">
+          <div class="rv-corr-head"><h3>同类基金</h3><label class="correlation-window-select"><span class="sr-only">其他基金相关性窗口</span><select id="generic-peer-correlation-window">${options}</select></label></div>
+          <div id="generic-peer-correlation-output">${genericCorrelationSide(fund, data, selected, "peers")}</div>
+        </article>
+        <article class="subpanel">
+          <div class="rv-corr-head"><h3>代表指数</h3><label class="correlation-window-select"><span class="sr-only">其他指数相关性窗口</span><select id="generic-index-correlation-window">${options}</select></label></div>
+          <div id="generic-index-correlation-output">${genericCorrelationSide(fund, data, selected, "indices")}</div>
+        </article>
       </div>
-      <div class="calibration-note"><strong>用于替换研究</strong><p>同类基金表先回答“净值行为最像谁”，指数表回答“更接近哪类市场风格”。真正用于经理更换或风格漂移后的替换，还应叠加行业集中度、历史行业稳定性、波动回撤和经理任期过滤；仅凭相关系数不直接给出替代结论。</p></div>
-      <p class="method-note">相关性描述历史共同波动，不代表持仓相似度、因果关系或未来表现。短窗口至少12/35/70个共同交易日，长期窗口使用月收益；行业相关性采用Choice东财一级行业价格指数，持仓行业分析仍采用中信行业分类，两套分类不可直接逐项等同。</p>`;
+      <div class="calibration-note"><strong>如何读这两栏</strong><p>基金栏看谁与这只基金涨跌同步，指数栏看它更接近哪类市场。若两行覆盖的起止时间差别很大，先切换到共同覆盖更完整的时段，再比较排名。</p></div>
+      <p class="method-note">相关性描述历史共同波动，不代表持仓相似度、因果关系或未来表现。按两条序列都有收益的日期计算皮尔逊相关系数。日收益使用相邻沪市交易日的净值或收盘价，缺失不补。近 1、3、5 年分别最多使用 12、36、60 个月，含尚未结束的当月。行业相关性采用Choice东财一级行业价格指数，持仓行业分析仍采用中信行业分类，两套分类不可直接逐项等同。</p>`;
   }
   const peerRows = (data.peers || []).filter(item => FundLifecycle.currentCompareEligible(item.code)).map((item) => [
     `<a href="${escapeHTML(detailRoute(item.code))}"><strong>${escapeHTML(item.name)}</strong></a><small>${escapeHTML(item.code)}</small>`,
-    num(item.correlation, 3),
+    pairedCorrelationValue(item),
   ]);
   const indexRows = (data.indices || []).map((item) => [
     `<strong>${escapeHTML(item.name)}</strong><small>${escapeHTML(item.code)}</small>`,
-    num(item.correlation, 3),
+    pairedCorrelationValue(item),
   ]);
   return `
-    ${profilePeers}
+    
     <div class="panel-intro"><div><p class="eyebrow">CORRELATION</p><h2>同类基金与代表指数相关性</h2></div><p>基于近五年月度复权净值收益，至少需要24个共同月份；同类基金按相关系数从高到低列示。</p></div>
     <div class="research-grid two-column-grid">
       <article class="subpanel"><div class="subpanel-heading"><div><h3>相关性最高的同类基金</h3><span>产品口径，A/C等份额已合并</span></div></div>${peerRows.length ? renderTable(["基金", "相关系数"], peerRows) : '<p class="empty-copy">共同样本不足。</p>'}</article>
-      <article class="subpanel"><div class="subpanel-heading"><div><h3>代表指数相关性</h3><span>${fund.category === "active-equity" || fund.category === "index-enhanced" ? "宽基、大小盘与成长价值" : "仅含票息再投资的中债财富指数"}</span></div></div>${indexRows.length ? renderTable(["指数", "相关系数"], indexRows) : '<p class="empty-copy">共同样本不足。</p>'}</article>
+      <article class="subpanel"><div class="subpanel-heading"><div><h3>代表指数相关性</h3><span>${fund.category === "active-equity" || fund.category === "index-enhanced" ? "宽基、大小盘与成长价值" : "债券财富、权益宽基与行业指数"}</span></div></div>${indexRows.length ? renderTable(["指数", "相关系数"], indexRows) : '<p class="empty-copy">共同样本不足。</p>'}</article>
     </div>
     <p class="method-note">相关性描述历史共同波动，不代表持仓相似度、因果关系或未来表现。</p>`;
 }
@@ -6527,6 +6725,9 @@ function bindLazyCorrelation(fund) {
 }
 
 function bindGenericCorrelation(fund) {
+  const views = document.querySelector('[data-correlation-views]');
+  if (views) bindCorrelationScope(views,fund);
+  bindCorrelationJump(document,"#generic-peer-correlation-window","#generic-index-correlation-window");
   bindProfilePairComparison(fund);
   if (!["pure-bond", "active-equity", "hybrid-bond"].includes(fund.category)) return;
   const data = window.FUND_CORRELATION_METRICS?.funds?.[fund.code];
@@ -6534,7 +6735,16 @@ function bindGenericCorrelation(fund) {
     const select = document.querySelector(`#generic-${id}-correlation-window`);
     const output = document.querySelector(`#generic-${id}-correlation-output`);
     if (!select || !output || !data) return;
-    select.addEventListener("change", () => { output.innerHTML = genericCorrelationSide(fund, data, select.value, type); });
+    const key = id === "peer" ? "peerWindow" : "indexWindow";
+    const initial = new URLSearchParams(location.search).get(key);
+    if (initial && [...select.options].some(item => item.value === initial)) {
+      select.value=initial;
+      output.innerHTML=genericCorrelationSide(fund,data,initial,type);
+    }
+    select.addEventListener("change", () => {
+      output.innerHTML = genericCorrelationSide(fund, data, select.value, type);
+      correlationParameter(key,select.value);
+    });
   });
 }
 
@@ -6591,7 +6801,7 @@ function multiAssetStockAttribution(data,state) {
   const bf=data?.stock_bf;const period=bf?.periods?.find(p=>p.start===state.stockPeriod)||bf?.periods?.at(-1);
   if(!period)return `<details class="subpanel"><summary>股票行业归因</summary><p class="empty-copy">${escapeHTML(data?.update_metadata?.stock_bf_pending_reason||'尚无可计算的完整股票持仓区间。')}</p></details>`;
   const details=(bf.details||[]).filter(r=>r.start===period.start).sort((a,b)=>Math.abs(b.allocation+b.selection)-Math.abs(a.allocation+a.selection));
-  return `<details class="subpanel"><summary>股票行业归因 · ${escapeHTML(period.start)} → ${escapeHTML(period.end)}</summary><div class="toolbar"><label>完整持仓区间<select data-attribution-stock-period>${bf.periods.slice().reverse().map(r=>`<option value="${escapeHTML(r.start)}"${r.start===period.start?' selected':''}>${escapeHTML(r.start)} → ${escapeHTML(r.end)}</option>`).join('')}</select></label></div><section class="research-metric-grid metric-four">${metric('静态披露股票子组合估算收益',pct(period.portfolio_return,2,true))}${metric('中证800收益',pct(period.benchmark_return,2,true))}${metric('行业配置',pct(period.allocation,2,true))}${metric('个股选择',pct(period.selection,2,true))}</section>${renderTable(['中信一级行业','基金权重','基准权重','持仓收益','基准收益','配置贡献','选择贡献'],details.map(r=>[escapeHTML(r.industry),pct(r.portfolio_weight,2),pct(r.benchmark_weight,2),pct(r.portfolio_return,2,true),pct(r.benchmark_return,2,true),pct(r.allocation,2,true),pct(r.selection,2,true)]),'holdings-table-wrap')}<p class="method-note">静态披露A股子组合估算，并非基金实际净值收益 · 中证800行业基准 · 股票内部权重。${escapeHTML(data?.stock_bf?.pending_intervals?.map(r=>r.reason).join('；')||'')}</p></details>`;
+  return `<details class="subpanel"><summary>股票行业归因 · ${escapeHTML(period.start)} → ${escapeHTML(period.end)}</summary><div class="toolbar"><label>完整持仓区间<select data-attribution-stock-period>${bf.periods.slice().reverse().map(r=>`<option value="${escapeHTML(r.start)}"${r.start===period.start?' selected':''}>${escapeHTML(r.start)} → ${escapeHTML(r.end)}</option>`).join('')}</select></label></div><section class="research-metric-grid metric-four">${metric('静态披露股票子组合估算收益',pct(period.portfolio_return,2,true))}${metric('中证800收益',pct(period.benchmark_return,2,true))}${metric('行业配置（百分点）',window.ResearchViews.pp(period.allocation))}${metric('选股含交互（百分点）',window.ResearchViews.pp(period.selection))}</section>${renderTable(['中信一级行业','基金权重','基准权重','持仓收益','基准收益','配置（百分点）','选股含交互（百分点）'],details.map(r=>[escapeHTML(r.industry),pct(r.portfolio_weight,2),pct(r.benchmark_weight,2),r.portfolio_weight>0?pct(r.portfolio_return,2,true):'—',r.benchmark_weight>0?pct(r.benchmark_return,2,true):'—',window.ResearchViews.pp(r.allocation),window.ResearchViews.pp(r.selection)]),'holdings-table-wrap')}<p class="method-note">静态披露A股子组合估算，并非基金实际净值收益 · 中证800行业基准 · 股票内部权重。${escapeHTML(data?.stock_bf?.pending_intervals?.map(r=>r.reason).join('；')||'')}</p></details>`;
 }
 function multiAssetAttributionPeriod(data,periodStart) {
   const period=(data?.periods||[]).find(r=>r.start===periodStart)||data?.periods?.at(-1);
@@ -6640,12 +6850,12 @@ function bindGenericMultiAssetAttribution(data) {
   const root=document.querySelector('#multi-asset-attribution-workbench');if(!root)return;const state=attributionViewState(data);
   const paint=()=>{root.querySelectorAll('[data-attribution-view]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.attributionView===state.method)));root.querySelector('#multi-asset-attribution-output').innerHTML=multiAssetViewContent(data,state);};
   root.addEventListener('click',event=>{const b=event.target.closest('[data-attribution-view]');if(b&&root.contains(b)&&(!state.allowedMethods||state.allowedMethods.includes(b.dataset.attributionView))){state.method=b.dataset.attributionView;paint();}});
-  root.addEventListener('change',event=>{const t=event.target;if(t.id==='multi-asset-attribution-period')state.period=t.value;else if(t.matches('[data-financial-period]'))state.financialPeriod=t.value;else if(t.matches('[data-financial-unit]'))state.financialUnit=t.value;else if(t.matches('[data-financial-scale]'))state.scale=t.value;else if(t.matches('[data-nav-attribution-frequency]'))state.frequency=t.value;else if(t.matches('[data-nav-attribution-window]'))state.window=t.value;else if(t.matches('[data-attribution-stock-period]'))state.stockPeriod=t.value;else return;paint();});
+  root.addEventListener('change',event=>{const t=event.target;if(t.id==='multi-asset-attribution-period')state.period=t.value;else if(t.matches('[data-financial-period]'))state.financialPeriod=t.value;else if(t.matches('[data-financial-unit]'))state.financialUnit=t.value;else if(t.matches('[data-financial-scale]'))state.scale=t.value;else if(t.matches('[data-nav-attribution-frequency]'))state.frequency=t.value;else if(t.matches('[data-nav-attribution-window]'))state.window=t.value;else if(t.matches('[data-attribution-stock-period]'))state.stockPeriod=t.value;else return;paint();if(t.matches('[data-attribution-stock-period]')){const control=root.querySelector('[data-attribution-stock-period]');if(control){control.closest('details').open=true;control.focus({preventScroll:true});}}});
 }
 
 function genericAttributionPanel(fund, brinson, multiAssetAttribution) {
   if (fund.category === "active-equity" && brinson) {
-    return `${renderBrinsonAttribution(brinson)}<p class="method-note">中证800在这里是统一的A股研究代理，用于跨基金采用同一行业基准；它不等同于该基金合同约定的业绩比较基准。归因仅覆盖披露的A股子组合，不解释港股、债券、现金、费用及报告期内未披露调仓。</p>`;
+    return renderBrinsonAttribution(brinson);
   }
   if (fund.category === "active-equity") {
     return `<div class="panel-intro"><div><p class="eyebrow">BRINSON-FACHLER</p><h2>业绩归因</h2></div><p>该基金目前没有可连续计算的完整持仓区间。</p></div><article class="subpanel"><p class="empty-copy">通常是现任管理团队成立后尚未披露半年报/年报完整持仓，或对应A股持仓缺少可定价区间；不使用季度前十大替代完整持仓归因。</p></article>`;
@@ -6883,7 +7093,14 @@ function createGenericTabLoader(fund, detail) {
   const bondHistory = () => once("bond-history", () => loadGenericBondHistory(fund.code));
   const documents = () => once("documents", () => loadGenericDocuments(fund.code));
   const campisi = () => once("campisi", () => loadGenericCampisi(fund.code));
-  const brinson = () => once("brinson", () => loadGenericBrinson(fund.code));
+  const brinson = () => once("brinson", async () => {
+    // The directory is small and independent. Give it a bounded opportunity to
+    // distinguish unpublished coverage from a transport failure on deep links.
+    if (!window.FUND_RESEARCH_COVERAGE && window.WorkbenchCoverageReady) {
+      await Promise.race([window.WorkbenchCoverageReady,new Promise(resolve=>setTimeout(resolve,1800))]);
+    }
+    return loadGenericBrinson(fund.code);
+  });
   const multiAsset = () => once("multi-asset", () => loadGenericMultiAssetAttribution(fund.code));
   const heavyStock = () => once("heavy-stock", () => loadGenericHeavyStockTrends(fund.code, detail));
   const correlation = () => once("correlation", () => loadCorrelationMetrics(fund.code));
@@ -7667,6 +7884,7 @@ function createPureBondTabLoader(fund, detail) {
         const render = {perf:window.__PB.renderPerf, corr:window.__PB.renderCorr, campisi:window.__PB.renderCampisi}[id];
         if (!render) return;
         target.innerHTML = `<div class="pb-scope">${id==='perf'?render(reference,previewState.initialRange):render(reference)}</div>`;
+        if(id==="corr") mountBondCorrelation(target, fund);
         if(previewState?.focusControl)setTimeout(()=>{
           if(target.isConnected && !target.hidden && document.activeElement===document.body)
             target.querySelector('#navPerfWrap .'+previewState.focusControl)?.focus({preventScroll:true});
@@ -7903,7 +8121,7 @@ function detailNavCutoff() {
 
 function detailRoute(code, overrides = {}) {
   const source = new URLSearchParams(window.location.search), params = new URLSearchParams({code});
-  for (const key of ['list','navDate','tab','simMode','simView','simDate','simIndustry','simBasis','historyView','historyRange','historyCount','historyDate','eventpDate','dailyIndustry','dailySearch','profileWindow']) {
+  for (const key of ['list','navDate','tab','simMode','simView','simDate','simIndustry','simBasis','historyView','historyRange','historyCount','historyDate','eventpDate','dailyIndustry','dailySearch','dailyRank','dailyStep','matchDate','profileWindow','corrScope','peerWindow','indexWindow','poolWindow','poolIndexWindow']) {
     if (source.has(key)) params.set(key, source.get(key));
   }
   if (detailNavCutoff()) params.set('navDate', detailNavCutoff());
@@ -8138,6 +8356,9 @@ function normalizeGenericBrinson(raw) {
 function loadGenericBrinson(code) {
   const read = () => { const value = window.FUND_BRINSON?.[code]; return normalizeGenericBrinson(value); };
   if (window.FUND_BRINSON?.[code]) return Promise.resolve(read());
+  const snapshot=window.FUND_RESEARCH_COVERAGE;
+  const latest=window.FUND_DETAIL_DATA?.[code]?.nav?.at(-1)?.[0];
+  if (snapshot?.schema===1 && latest && snapshot.asOf>=latest && snapshot.missingBrinson?.includes(code)) return Promise.resolve(null);
   return loadDataScript(`https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/brinson/${encodeURIComponent(code)}.js?v=${DASHBOARD_DATA_VERSION}`, `${code} Brinson归因`, read, `${code} Brinson归因未能取得结果，可能尚未生成或网络连接失败，请稍后重试`);
 }
 

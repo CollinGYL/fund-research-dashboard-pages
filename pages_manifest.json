@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-16T14:44:19+08:00",
+  "generatedAt": "2026-12-25T12:20:16+08:00",
   "source": "dist/web_release/frontend",
   "dataOrigin": "https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com",
   "frontendFiles": {
     "app.js": {
-      "size": 140949,
-      "sha256": "916d9ad00578f799346b50ce5f120386ff42ebb6c467ba1c3eba6a2f2827f589"
+      "size": 141919,
+      "sha256": "284c0e497094809a975f51c9143e81d66470beb2baa850600e38dc58ea42ec13"
     },
     "bond-cb-fusion.css": {
       "size": 3819,
@@ -17,12 +17,12 @@
       "sha256": "23aa58b75154db624c261ee9e58f17742ff0e31aee3f26c3d93a4360a499d2c7"
     },
     "bond-complete.css": {
-      "size": 409496,
-      "sha256": "efe17fb9a81a29b2800e08064ad8276a234c2f912353f3d177394fd36bc479d4"
+      "size": 481712,
+      "sha256": "1f834789180cb3bf194d9b96011a22ab650a8c16f3285bda5fcc0713f5d1e6a4"
     },
     "bond-complete.js": {
-      "size": 41277,
-      "sha256": "d2b7770e49da6dac1dc00b08060131de6b9e1b0ec097d880e9a325b4e1209992"
+      "size": 40433,
+      "sha256": "f3f68e89f58e39b3e45ffa309c7fa47815ff7aa88e088613ea4355961c5a3ae8"
     },
     "bond-visual-details.js": {
       "size": 18147,
@@ -101,12 +101,12 @@
       "sha256": "4fbf1146b87de1aa033b1046f532d998018453c28ee4b4c63139633adde63577"
     },
     "compare.html": {
-      "size": 8901,
-      "sha256": "01eca3767a879e466bfdf823da2e0b0647c095bc149052ddce41e0442fa3d1d4"
+      "size": 9878,
+      "sha256": "d0fa4783567fe78ee2a5483da3e02b6f1d32089045bc0e4280a7f3e1648c7c65"
     },
     "compare.js": {
-      "size": 21640,
-      "sha256": "0f130541b7a86c671defd927e8170460afd8a6728f9fb75f67c5b5d0e2b85c35"
+      "size": 23763,
+      "sha256": "33f211d82ab655add440c5646b0d08e58e0cbc9374f536b1797b4f2fcd3c5412"
     },
     "demo-theme.css": {
       "size": 8708,
@@ -117,16 +117,16 @@
       "sha256": "790cb6cae7959e5a992658eb35f5ef518bfa230c78d75c784c2c9a71b60257ed"
     },
     "desktop-detail.js": {
-      "size": 8442,
-      "sha256": "151654337c26f8672e16014c5cbd84cc96cd69b0625935667ad018d85c992c47"
+      "size": 8843,
+      "sha256": "271d2d44d9fe48e9b131f1a288b2a540f8a28950b252ce08e910650b7fc741cb"
     },
     "desktop-home.css": {
-      "size": 392907,
-      "sha256": "a1fdd4c3f3a575653c502e43858361f47d079d78c3091561dc5546d4957317c9"
+      "size": 428139,
+      "sha256": "42ed97a7e523099005f27e6a500434a3345f0fc70709ff5aec1b12c593198d40"
     },
     "desktop-home.js": {
-      "size": 371056,
-      "sha256": "e93c7bb44d85a6a52fac61b3512ffef8a20c496158776672ce6c63b22a8a38f7"
+      "size": 389408,
+      "sha256": "30251326e62025dbf51c620b9f66cb264e95ce6f2e9f45bfdd4db4671b193004"
     },
     "desktop-nav.js": {
       "size": 11139,
@@ -141,16 +141,16 @@
       "sha256": "2ff49b306c1843d8ec7c2e3bc1c08ad28e8dafdb5cd10781b3aeec0606c686fb"
     },
     "fund.html": {
-      "size": 5751,
-      "sha256": "73790acdb1f2b46d15348181de398117377f5f5326327b4a97296c14c4bb6811"
+      "size": 6876,
+      "sha256": "1c08c3d526d43095e6422043f749d3d1c88c21d2043bad47881776dfc8913189"
     },
     "fund.js": {
-      "size": 708476,
-      "sha256": "0855bcad9b1804e27ed113e34811cfbe871cb93df2bee60a64c1d11f641a7399"
+      "size": 718369,
+      "sha256": "4d67f7506bbdef90c774203c5a510118320969fec46339392142cf3355196770"
     },
     "index.html": {
-      "size": 95113,
-      "sha256": "ef8753e249024156548ca1b88b6fea31c10e76016085a4e9196d637ba7986463"
+      "size": 112534,
+      "sha256": "273385f5505b37ef0b7609ab1cbf92c13c50256b8e8881a35fded870496580df"
     },
     "industry-bars.js": {
       "size": 7632,
@@ -169,8 +169,8 @@
       "sha256": "7caca2c1b4c0c4a42c3accbd43ceae235d99d5a4cffb1aef2266ff3305557d78"
     },
     "pure-bond-reference.js": {
-      "size": 135731,
-      "sha256": "f05faea6f8dcaa6a0ddfa2c0055ffc8c61f199c62f1dd353e8d859e6c912bc9d"
+      "size": 135244,
+      "sha256": "a18115f4656aed6284001a0ba42a15db3a0b38d193e5a0eff6d1b0e61a03e3b4"
     },
     "research-core.js": {
       "size": 38013,
@@ -213,8 +213,8 @@
       "sha256": "b79847a78436ee674750cc3989914b2d864d62f1734efb030e342594b4a5ef0a"
     },
     "category-market.js": {
-      "size": 50652,
-      "sha256": "12aac3cfe17d95b2956db211781607cbf63f17f2c8801758a85f038a6f1403a0"
+      "size": 51393,
+      "sha256": "d95b7f06eeac0b72936d5ff755c9469e239a35cd47ede0b39ab80b501827d3ad"
     },
     "bond-advanced-pack.js": {
       "size": 29592,
@@ -251,6 +251,30 @@
     "typography.css": {
       "size": 2132,
       "sha256": "8e6069926703c0b0b1bb2b089c8bfe8c3aef1c9a55b8abc684959336b6b7a9e2"
+    },
+    "workbench.css": {
+      "size": 35231,
+      "sha256": "2feef73dbe75e47fa4fba57bfa1a23c2707f03bfc5c55e18397e0629065619c6"
+    },
+    "workbench.js": {
+      "size": 16638,
+      "sha256": "4890a91156e05b071e7ecd95db33b58364ce68ced8caf2bae96097008dabf14f"
+    },
+    "research-math.js": {
+      "size": 23981,
+      "sha256": "c4529a4df8298ee195d1a448b5178f863e78dc46e37d2c5fe9b4f10835a5c651"
+    },
+    "research-views.js": {
+      "size": 18363,
+      "sha256": "f8272a28429d74c3c5339f699a6cc4fede464749696ced63023c9aef96cdd982"
+    },
+    "filter-views.js": {
+      "size": 31227,
+      "sha256": "91efea319d4926c5f9a2c04581eb1390797ed71f1631fb18b486fd5fb3e427a6"
+    },
+    "research-views.css": {
+      "size": 36983,
+      "sha256": "1988aebd7c2b629cbf6adaad890a8a1b7b82f2d79ee3ae91cb934ea13660bac9"
     }
   },
   "pathReplacements": {
@@ -277,11 +301,11 @@
     "compare.html": 1,
     "compare.js": 1,
     "desktop-detail.js": 0,
-    "desktop-home.js": 32,
+    "desktop-home.js": 33,
     "desktop-nav.js": 3,
     "fund-lifecycle.js": 1,
     "fund.html": 5,
-    "fund.js": 22,
+    "fund.js": 23,
     "index.html": 2,
     "industry-bars.js": 1,
     "integration-bootstrap.js": 8,
@@ -295,6 +319,10 @@
     "bond-advanced-pack.js": 0,
     "bond-advanced-integration.js": 1,
     "fund-benchmarks.js": 1,
-    "bond-fixed-plus.js": 2
+    "bond-fixed-plus.js": 2,
+    "workbench.js": 1,
+    "research-math.js": 0,
+    "research-views.js": 0,
+    "filter-views.js": 0
   }
 }

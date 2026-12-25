@@ -265,7 +265,7 @@ function listResultCountText(visible) {
   const group = catalog?.homePerformance && first?.generated_at === catalog.generated_at &&
     lifecyclePoolScope === 'current' && navDateScope === 'latest' ? first?.groups?.[activeCategory] : null;
   const page = group?.pages?.[filter.value || 'all'];
-  if (page) return `分类总数 ${group.current.toLocaleString('zh-CN')}只 · 净值日期范围可用 ${page.count.toLocaleString('zh-CN')}只 · 当前结果 ${visible.length.toLocaleString('zh-CN')}只`;
+  if (page) return `范围共 ${group.current.toLocaleString('zh-CN')}只 · 净值可用 ${page.count.toLocaleString('zh-CN')}只 · 筛选后 ${visible.length.toLocaleString('zh-CN')}只`;
 
   const scope = categoryFunds();
   const subtype = filter.value;
@@ -277,9 +277,9 @@ function listResultCountText(visible) {
     const pending = available.filter(fund => !Object.hasOwn(cache, fund.code)).length;
     const failed = available.filter(fund => cache[fund.code]?.error).length;
     const unavailable = available.length - loaded - pending - failed;
-    return `分类总数 ${scope.length.toLocaleString('zh-CN')}只 · 按成立日可纳入 ${available.length - unknownInception}只${unknownInception ? `，成立日未知 ${unknownInception}只` : ''} · 历史净值已载入有效 ${loaded}只 / 待载入 ${pending}只 / 无有效值 ${unavailable}只 / 加载失败 ${failed}只 · 当前候选 ${visible.length.toLocaleString('zh-CN')}只`;
+    return `范围共 ${scope.length.toLocaleString('zh-CN')}只 · 按成立日可纳入 ${available.length - unknownInception}只${unknownInception ? `，成立日未知 ${unknownInception}只` : ''} · 历史净值已载入有效 ${loaded}只 / 待载入 ${pending}只 / 无有效值 ${unavailable}只 / 加载失败 ${failed}只 · 当前候选 ${visible.length.toLocaleString('zh-CN')}只`;
   }
-  return `分类总数 ${scope.length.toLocaleString('zh-CN')}只 · 净值日期范围可用 ${available.length.toLocaleString('zh-CN')}只 · 当前结果 ${visible.length.toLocaleString('zh-CN')}只`;
+  return `范围共 ${scope.length.toLocaleString('zh-CN')}只 · 净值可用 ${available.length.toLocaleString('zh-CN')}只 · 筛选后 ${visible.length.toLocaleString('zh-CN')}只`;
 }
 
 let categoryScopeCache;
@@ -1187,7 +1187,7 @@ function renderFunds(refreshOpenSuggestions = true) {
   const pageItems = visible.slice(start, start + PAGE_SIZE);
   queueHistoricalPage(pageItems);
   resultCount.textContent = firstPage
-    ? `分类总数 ${firstPage.group.current.toLocaleString('zh-CN')}只 · 净值日期范围可用 ${firstPage.page.count.toLocaleString('zh-CN')}只 · 当前结果 ${total.toLocaleString('zh-CN')}只`
+    ? `范围共 ${firstPage.group.current.toLocaleString('zh-CN')}只 · 净值可用 ${firstPage.page.count.toLocaleString('zh-CN')}只 · 筛选后 ${total.toLocaleString('zh-CN')}只`
     : listResultCountText(visible);
   const focused = document.activeElement;
   const focusedSort = focused?.dataset?.sortKey && listHead.contains(focused) ? focused.dataset : null;
@@ -1216,11 +1216,17 @@ function renderFunds(refreshOpenSuggestions = true) {
   const searchHistory = lifecyclePoolScope === 'current'
     ? `<a href="index.html?pool=history&amp;navDate=latest&amp;q=${query}#samples">查看含已退出基金的历史目录</a>` : '';
   const openingFocus = document.activeElement?.closest?.('[data-opening-row]')?.dataset.fundCode;
+  const openingTab = document.activeElement?.dataset?.direct;
   grid.innerHTML = pageItems.length
     ? pageItems.map(fundRow).join("")
     : `<tr><td colspan="${columnCount}" class="empty-state fund-search-empty">没有找到匹配的基金。${searchAll || searchHistory ? `<div class="fund-search-empty-actions">${searchAll}${searchHistory}</div>` : ''}</td></tr>`;
   prepareMobileFundCards(window.matchMedia?.('(max-width:620px)')?.matches ?? true);
-  if (openingFocus) grid.querySelector(`tr[data-fund-code="${openingFocus}"] a`)?.focus({preventScroll:true});
+  window.placeFundResearchLinks?.(grid,pageItems);
+  if (openingFocus) {
+    const row = grid.querySelector(`tr[data-fund-code="${openingFocus}"]`);
+    const direct = [...(row?.querySelectorAll('a[data-direct]') || [])].find(link => link.dataset.direct === openingTab);
+    (direct || row?.querySelector('a:not([data-direct])'))?.focus({preventScroll:true});
+  }
   renderPagination(total);
   renderDecisionControls(visible);
   if (refreshOpenSuggestions && document.activeElement === search && search.value.trim() && !suggestionList.hidden) renderSuggestions(search);
@@ -1244,7 +1250,7 @@ function queueHistoricalPage(items) {
 function saveListQuery() {
   if (!catalog) return;
   const params = new URLSearchParams();
-  const values = {compare:[...selectedComparisonCodes].join(','),pool:lifecyclePoolScope,industryView:IndustryBars.level,q:search.value.trim(), category:activeCategory, period:listPeriodMode, page:String(currentPage), size:fundSizeFilterState, filterPeriod:jointFilterPeriod, minReturn:minimumReturnFilter, maxDrawdown:maximumDrawdownFilter, subtype:filter.value, profile:activeEquityProfileFilter, sort:sortState.key||"", metric:sortState.metric, dir:classificationRankState.name?classificationRankState.direction:sortState.direction, industry:classificationRankState.name, level:classificationRankState.level, view:listView, perPage:String(PAGE_SIZE), columns:[...hiddenDecisionColumns].join(','), age:ageFilter, data:dataFilter, navDate:navDateScope};
+  const values = {marketPeriod:document.querySelector('#category-market-content')?.dataset?.period || (typeof initialListQuery!=='undefined' && ['1w','1m','3m'].includes(initialListQuery.get('marketPeriod')) ? initialListQuery.get('marketPeriod') : ''),compare:[...selectedComparisonCodes].join(','),pool:lifecyclePoolScope,industryView:IndustryBars.level,q:search.value.trim(), category:activeCategory, period:listPeriodMode, page:String(currentPage), size:fundSizeFilterState, filterPeriod:jointFilterPeriod, minReturn:minimumReturnFilter, maxDrawdown:maximumDrawdownFilter, subtype:filter.value, profile:activeEquityProfileFilter, sort:sortState.key||"", metric:sortState.metric, dir:classificationRankState.name?classificationRankState.direction:sortState.direction, industry:classificationRankState.name, level:classificationRankState.level, view:listView, perPage:String(PAGE_SIZE), columns:[...hiddenDecisionColumns].join(','), age:ageFilter, data:dataFilter, navDate:navDateScope};
   for (const [key,value] of Object.entries(values)) if(value && (value!=="all" || key==="navDate") && !(key==="page"&&value==="1")) params.set(key,value);
   try { if (window.location.search !== '?'+params) history.replaceState(null,"",`${window.location.pathname}?${params}${window.location.hash}`); } catch (_) { /* file-only viewers may forbid history changes */ }
 }
@@ -1582,6 +1588,9 @@ function requestActiveEquityProfiles() {
 
 document.querySelectorAll("[data-category]").forEach((button) => button.addEventListener("click", () => {
   activeCategory = button.dataset.category;
+  initialListQuery.delete('notice');
+  const categoryNotice = document.querySelector('#category-update-notice');
+  if (categoryNotice) categoryNotice.hidden = true;
   if (!catalog) {
     initialListQuery.set('category', activeCategory);
     for (const key of ['q','page','subtype','compare','industry','profile']) initialListQuery.delete(key);
@@ -2177,9 +2186,16 @@ function bindFundComparisonSelection() {
       input=row.querySelector('[data-compare-select]');
       input.addEventListener('change',()=>{if(input.checked&&selectedComparisonCodes.size<4)selectedComparisonCodes.add(row.dataset.fundCode);else selectedComparisonCodes.delete(row.dataset.fundCode);bindFundComparisonSelection();});
     }
-    const fundLink = row.querySelector('a[href^="fund.html?"]');
+    const fundLink = row.querySelector('a[href^="fund.html?"]:not([data-direct])');
     const fund = byCode.get(row.dataset.fundCode);
-    if (fundLink && fund) fundLink.href = fundHref(fund);
+    if (fundLink && fund) {
+      const next = fundHref(fund);
+      if (fundLink.getAttribute('href') !== next) fundLink.href = next;
+      for (const entry of row.querySelectorAll('a[data-direct]')) {
+        const target = next + '&tab=' + entry.dataset.direct;
+        if (entry.getAttribute('href') !== target) entry.href = target;
+      }
+    }
     const candidate=FundLifecycle.comparisonGroup(fund);
     input.checked=selectedComparisonCodes.has(row.dataset.fundCode);
     input.disabled=!candidate||!FundLifecycle.currentCompareEligible(row.dataset.fundCode)||!input.checked&&(selectedComparisonCodes.size>=4||Boolean(group&&group!==candidate));

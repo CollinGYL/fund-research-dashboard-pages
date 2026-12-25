@@ -1211,13 +1211,11 @@ function renderCorr(d){
     const opts=wins.map(k=>`<option value="${k}"${k===def?" selected":""}>${CWL[k]||k}</option>`).join("");
     // ★2026-08-07:补口径说明。这个榜单原来会被同一产品的多个份额刷屏(实测近1年负相关top15里
     // 某只纯债的A/C/E三个份额同时占榜,15个席位实际只有约7个产品),现已按产品口径去重。
-    fundHtml=`<select class="period" id="corrWin" data-pb-onchange="switchCorrWin(this.value)">${opts}</select><div id="corrTbl" style="margin-top:12px">${corrTable(CO.windows[def])}</div>`
+    fundHtml=`<select class="period" aria-label="全市场基金相关性窗口" id="corrWin" data-pb-onchange="switchCorrWin(this.value)">${opts}</select><div id="corrTbl" style="margin-top:12px">${corrTable(CO.windows[def])}</div>`
       +`<div class="method-note">
-        <b>候选池</b>：全市场公募基金（不限于纯债），按<b>产品口径</b>去重——同一产品的 A/C/D/E 等份额只保留 Wind 初始份额
-        （<code>F_INFO_ISINITIAL=1</code>）。不去重的话榜单会被同一只基金的多个份额占满：
-        它们持仓完全相同、相关系数几乎一样，排在一起没有任何增量信息。<br>
-        <b>本基金自身的其他份额</b>也已剔除（按全称 <code>F_INFO_FULLNAME</code> 匹配）。<br>
-        <b>观测要求</b>：需覆盖该窗口 60% 以上的交易日才纳入，避免用几十天的重叠期算出高相关的假象。
+        从全市场公募基金的 Wind 初始份额中筛选，按基金全称剔除自身其他份额。<br>
+        使用日复权净值收益，按原研究方法对基金单日涨跌幅作 ±10% 截尾。缺失不补。<br>
+        共同观察数下限为区间自然日数 × 5/7 × 60% 向下取整，最少 10 日。
       </div>`;
   }
   let idxHtml=`<div class="method-note">无相关性数据</div>`;
@@ -1226,27 +1224,26 @@ function renderCorr(d){
     const wins=Object.keys(IC).filter(k=>IC[k].pos&&IC[k].pos.length);
     const def=wins.includes("3y")?"3y":wins[wins.length-1];
     const opts=wins.map(k=>`<option value="${k}"${k===def?" selected":""}>${CWL[k]||k}</option>`).join("");
-    idxHtml=`<select class="period" id="indexCorrWin" data-pb-onchange="switchIndexCorrWin(this.value)">${opts}</select><div id="indexCorrTbl" style="margin-top:12px">${indexCorrTable(IC[def])}</div>`;
+    idxHtml=`<select class="period" aria-label="债券指数相关性窗口" id="indexCorrWin" data-pb-onchange="switchIndexCorrWin(this.value)">${opts}</select><div id="indexCorrTbl" style="margin-top:12px">${indexCorrTable(IC[def])}</div>`;
   }
-  return `<p class="tab-lead">与其他基金相关性 · 与其他指数相关性</p>`+
+  return `<h2 class="sr-only">全市场基金与债券指数相关性</h2>`+
     `<div class="two-column">
-      ${sub("与其他基金相关性","日收益率相关 · 正相关 TOP",fundHtml)}
-      ${sub("与其他指数相关性","vs 各类中债指数 · 正相关 TOP",idxHtml)}
+      ${sub("全市场基金","日收益相关系数降序",fundHtml)}
+      ${sub("债券指数","财富与全价 · 按系数降序",idxHtml)}
     </div>`;
 }
-function corrTable(win){
-  if(!win||!win.pos)return `<div class="method-note">该窗口无数据</div>`;
-  let h=`<div class="rt-wrap"><table class="rt"><thead><tr><th>代码</th><th>名称</th><th>管理人</th><th>相关系数</th><th>观测截至</th></tr></thead><tbody>`;
-  win.pos.slice(0,12).forEach(r=>{h+=`<tr><td style="font-family:ui-monospace,Consolas">${esc(r.code)}</td><td>${esc(r.nm)}</td><td style="color:var(--muted)">${esc(r.corp)}</td><td><b>${NN(r.corr,3)}</b></td><td>${esc(r.actual_end||win.end||"—")}</td></tr>`;});
-  h+=`</tbody></table></div><div class="method-note">区间 ${esc(win.start||"—")} 至 ${esc(win.end||"—")} · 有效样本 ${win.n_valid??"—"} 只，重叠观测门槛 ${win.min_obs||"—"}。</div>`;
-  return h;
-}
-function indexCorrTable(win){
-  if(!win||!win.pos)return `<div class="method-note">该窗口无数据</div>`;
-  let h=`<div class="rt-wrap"><table class="rt"><thead><tr><th>代码</th><th>名称</th><th>口径</th><th>相关系数</th><th>观测截至</th></tr></thead><tbody>`;
-  win.pos.slice(0,12).forEach(r=>{h+=`<tr><td style="font-family:ui-monospace,Consolas">${esc(r.code)}</td><td>${esc(r.nm)}</td><td style="color:var(--muted)">${esc(r.koujing)}</td><td><b>${NN(r.corr,3)}</b></td><td>${esc(r.actual_end||win.end||"—")}</td></tr>`;});
-  h+=`</tbody></table></div><div class="method-note">区间 ${esc(win.start||"—")} 至 ${esc(win.end||"—")} · 有效样本 ${win.n_valid??"—"} 只，重叠观测门槛 ${win.min_obs||"—"}。口径：财富/全价指数（不含净价）。</div>`;
-  return h;
+function corrTable(win){ return pbPairedTable(win,false); }
+function indexCorrTable(win){ return pbPairedTable(win,true); }
+function pbPairedTable(win,index){
+  if(!win?.pos?.length)return `<div class="method-note">该窗口没有足够的共同样本。</div>`;
+  let h=`<div class="rt-wrap"><table class="rt rv-pb-pairs"><thead><tr><th>${index?"指数 / 口径":"基金 / 管理人"}</th><th>相关系数 / 共同样本</th></tr></thead><tbody>`;
+  for(const r of win.pos.slice(0,12)){
+    const sample=Number.isInteger(r.n)?`<span class="rv-sample-count">${r.n} 日</span>`:"";
+    const dates=r.actual_start && r.actual_end ? `<span>${esc(r.actual_start)}</span> <wbr><span>至 ${esc(r.actual_end)}</span>`
+      : r.actual_end ? `观测截至 ${esc(r.actual_end)}` : "未记录共同日期";
+    h+=`<tr><td><b>${esc(r.nm||r.code)}</b><small class="rv-peer-meta">${esc(r.code)} · ${esc((index?r.koujing:r.corp)||"—")}</small></td><td><span class="rv-pair-value"><b>${NN(r.corr,3)}</b> ${sample}</span><small class="rv-pair-dates">${dates}</small></td></tr>`;
+  }
+  return h+`</tbody></table></div><div class="method-note">${esc(win.start||"—")} 至 ${esc(win.end||"—")} · 达标 ${win.n_valid??"—"} ${index?"条指数":"只基金"}，至少 ${win.min_obs||"—"} 个共同观察日。${index?"财富和全价分别计算，不纳入净价。":""}</div>`;
 }
 
 /* 瀑布图(收益贡献分解) —— 照抄深度页 因子正交化版/index.html::waterfall() 的设计,

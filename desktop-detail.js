@@ -50,7 +50,7 @@
       if (!desktop.matches) categories.querySelector('[aria-current="page"]')?.scrollIntoView({block:'nearest',inline:'nearest'});
     }
     const allowed = new URLSearchParams();
-    for (const key of ['pool','q','category','period','page','size','subtype','profile','sort','metric','dir','industry','level','view','perPage','scroll','columns','age','data','navDate','industryView','filterPeriod','minReturn','maxDrawdown','compare']) {
+    for (const key of ['pool','q','category','period','page','size','subtype','profile','sort','metric','dir','industry','level','view','perPage','scroll','columns','age','data','navDate','industryView','filterPeriod','minReturn','maxDrawdown','compare','marketPeriod']) {
       if (key === 'navDate' && !validNavScope(saved.get(key))) continue;
       if (saved.has(key)) allowed.set(key, saved.get(key).slice(0, key === 'q' ? 500 : 200));
     }
@@ -116,26 +116,36 @@
     scheduled = false;
     if (discoveryNeeded) discover();
     if (!desktop.matches) return;
-    const topHeight = header.getBoundingClientRect().height + categories.getBoundingClientRect().height;
-    setPixels('--desktop-header-height', header.getBoundingClientRect().height);
-    setPixels('--desktop-category-height', categories.getBoundingClientRect().height);
-    setPixels('--desktop-detail-tabs-height', tabs?.getBoundingClientRect().height || 0);
-    const freezeTop = Math.max(topHeight, tabs?.getBoundingClientRect().bottom || topHeight);
-    tableStates.forEach((state, head) => {
-      if (hidden(head)) { clearHead(head, state); return; }
-      const local = hasLocalScroller(state.table);
-      head.classList.toggle('desktop-detail-local-scroll', local);
-      if (local) { clearHead(head, state); return; }
-      const rect = head.getBoundingClientRect();
-      const headHeight = `${Math.ceil(rect.height)}px`;
-      if (state.wrap.style.getPropertyValue('--desktop-detail-table-head-height') !== headHeight) state.wrap.style.setProperty('--desktop-detail-table-head-height', headHeight);
-      const naturalTop = rect.top - state.shift;
-      const maxShift = Math.max(0, state.table.getBoundingClientRect().bottom - rect.height - naturalTop);
-      const shift = Math.min(maxShift, Math.max(0, freezeTop - naturalTop));
-      if (shift !== state.shift) head.style.transform = shift ? `translateY(${shift}px)` : '';
-      state.shift = shift;
-      head.classList.toggle('is-frozen', shift > 0);
+    // Batch layout reads before style writes. A table farther down the page
+    // should not trigger a fresh layout for every preceding sticky heading.
+    const headerHeight=header.getBoundingClientRect().height;
+    const categoryHeight=categories.getBoundingClientRect().height;
+    const tabRect=tabs?.getBoundingClientRect();
+    const topHeight=headerHeight+categoryHeight;
+    const freezeTop=Math.max(topHeight,tabRect?.bottom||topHeight);
+    const rows=[];
+    tableStates.forEach((state,head)=>{
+      if(hidden(head)){rows.push({head,state,hidden:true});return;}
+      if(hasLocalScroller(state.table)){rows.push({head,state,local:true});return;}
+      const rect=head.getBoundingClientRect();
+      const naturalTop=rect.top-state.shift;
+      const maxShift=Math.max(0,state.table.getBoundingClientRect().bottom-rect.height-naturalTop);
+      const shift=Math.min(maxShift,Math.max(0,freezeTop-naturalTop));
+      rows.push({head,state,shift,height:`${Math.ceil(rect.height)}px`});
     });
+    setPixels('--desktop-header-height',headerHeight);
+    setPixels('--desktop-category-height',categoryHeight);
+    setPixels('--desktop-detail-tabs-height',tabRect?.height||0);
+    for(const {head,state,local,hidden,shift,height} of rows){
+      if(hidden){clearHead(head,state);continue;}
+      head.classList.toggle('desktop-detail-local-scroll',!!local);
+      if(local){clearHead(head,state);continue;}
+      if(state.wrap.style.getPropertyValue('--desktop-detail-table-head-height')!==height)
+        state.wrap.style.setProperty('--desktop-detail-table-head-height',height);
+      if(shift!==state.shift)head.style.transform=shift?`translateY(${shift}px)`:'';
+      state.shift=shift;
+      head.classList.toggle('is-frozen',shift>0);
+    }
   }
 
   function schedule() {
@@ -144,7 +154,7 @@
   if (typeof MutationObserver === 'function') {
     new MutationObserver(records => {
       const relevant=records.filter(record=>record.target.nodeType===1 &&
-        !record.target.closest('svg,.mini-line-hover-card,.performance-hover-card,.bc-line-reading,.bap-chart-readout'));
+        !record.target.closest('svg,.daily-allocation-list,[data-exposure],.daily-explorer-date,.mini-line-hover-card,.performance-hover-card,.bc-line-reading,.bap-chart-readout'));
       if(!relevant.length)return;
       // Sticky table geometry only applies on desktop. Chart hover and small-screen
       // scrolling should never enumerate the complete detail page.

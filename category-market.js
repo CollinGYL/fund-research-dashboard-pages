@@ -272,7 +272,8 @@ function modelOverview(){
  const e=win.equityModels, bond=win.bondModels;
  const table=(headers,rows)=>`<div class="tablewrap" tabindex="0" aria-label="可横向滚动的数据表"><table><thead><tr>${headers.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(cells=>`<tr>${cells.map(cell=>`<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
  const unit=v=>valid(v)?v.toFixed(2)+' 年':'—';
- const scope=(win.bondPeriod||'暂无')+' 报告期、期初已知净资产加权。当前目录回看，两端使用同一组基金。';
+ const durationWindow=win.bondModelWindow;
+ const scope=((!equity && durationWindow ? durationWindow.period : win.bondPeriod)||'暂无')+' 报告期、期初已知净资产加权。当前目录回看，两端使用同一组基金。';
  const periods=data.disclosureEvidence?.periods || [];
  const backtest=periods.length?`<details><summary>估算与实际披露相差多少？（至 ${esc(periods.at(-1).date)}）</summary>${equity?
   table(['报告期','配对基金','全市场配置偏差','单只平均偏差'],periods.slice().reverse().map(v=>[esc(v.date),T(v.equityN),v.totalVariation.toFixed(2)+' 个百分点',v.fundMean.toFixed(2)+' 个百分点'])):
@@ -286,7 +287,8 @@ function modelOverview(){
    (rows.length?`<details><summary>查看全部 ${rows.length} 个行业</summary>${table(['中信一级行业','期初','期末','价格推动','剩余变化','总变化'],rows)}</details>`:'')+
    note(scope+' 模型池涵盖当前有效的主动权益基金，含因名称带“量化”“多因子”等字样而未进入收益分组的基金。价格推动按期初持仓随行业行情漂移估算，剩余变化含模型误差，无法据此确认基金买卖。')+backtest);
  }
- return box('纯债基金的久期拉长还是缩短？',scope,
+ const periodText=durationWindow?('久期区间 '+durationWindow.start+' 至 '+durationWindow.end+(durationWindow.end!==data.end?' · 晚于此日的估计待补。':'。')):'';
+ return box('纯债基金的久期拉长还是缩短？',periodText+scope,
    table(['基金范围','期初久期','期末久期','变化','有效 / 候选'],bond.map(r=>[esc(r.type),unit(r.start),unit(r.end),unit(valid(r.start)&&valid(r.end)?r.end-r.start:null),T(r.n)+' / '+T(r.pool)]))+
    note('久期越长，利率变动对净值的影响通常越大。数值来自每日净值模型，缺少规模或任一端估算的基金不参与均值。')+backtest);
 }
@@ -300,7 +302,7 @@ function draw(){
  root.querySelector('.seg').innerHTML=Object.entries({'1w':'近一周','1m':'近一月','3m':'近三月'}).map(([id,label])=>`<button data-win="${id}" aria-pressed="${id===period}">${label}</button>`).join('');
  $('#title').textContent=k==='hybrid'?'混合债基 · 选择研究类别':funds[k]+'市场概览';const catalogDate=window.FUND_DASHBOARD_CATALOG?.as_of || window.FUND_HOME_FIRST_PAGE?.as_of || window.FUND_HOME_PERFORMANCE?.as_of || data.asof;
  $('#dates .date-window').textContent=d.start+' 至 '+data.end;
- $('#dates .date-status').textContent=catalogDate>data.end?'目录截至 '+catalogDate+'，概览等待同期数据':'';
+ $('#dates .date-status').textContent=[catalogDate>data.end?'目录截至 '+catalogDate+'，概览等待同期数据':'',k==='pure'&&d.bondModelWindow?.end<data.end?'久期至 '+d.bondModelWindow.end+'，等待因子数据':''].filter(Boolean).join(' · ');
  if(k==='hybrid'){
    $('#body').innerHTML=searchBox()+subtype()+market()+methods();
  }else{
@@ -313,6 +315,8 @@ function draw(){
 }
 function setWindow(next){
  period=next; host.dataset.period=next;
+ const url=new URL(location.href);url.searchParams.set('marketPeriod',next);
+ history.replaceState(history.state,'',url);host.dispatchEvent(new CustomEvent('market-period'));
  draw();
 }
 function updateIndustry(n,source){
@@ -393,7 +397,7 @@ function update(host,key,cutoff,version,change,pureScope){
    host.dataset.state='ready';
    panel.innerHTML=shell;
    const carry=host.dataset.carry||'';delete host.dataset.carry;
-   render(host,panel,data,view,host.dataset.period||'3m',carry,(v,query)=>{host.dataset.carry=query;change(v);},pureScope);
+   render(host,panel,data,view,host.dataset.period||(['1w','1m','3m'].includes(new URLSearchParams(location.search).get('marketPeriod'))?new URLSearchParams(location.search).get('marketPeriod'):'3m'),carry,(v,query)=>{host.dataset.carry=query;change(v);},pureScope);
    restore?.();
  }).catch(error=>{
    if(host.dataset.request!==token)return;

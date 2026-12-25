@@ -89,7 +89,7 @@
   });
   const columns=['基金',...labels].map(label=>`<th scope="col">${label}</th>`).join('');
   return `<article class="subpanel comparison-disclosure"><h3 id="comparison-disclosure-title">持仓与杠杆披露</h3>
-    <p class="method-note">${scope}股票和转债占基金净资产。配置与久期分别标明报告期；滑动净值区间只改变收益和回撤。</p>
+    <p class="method-note">${scope}股票和转债占基金净资产。配置与久期分别标明报告期；净值区间影响收益、回撤和收益相关性，披露口径不变。</p>
     <table class="data-table" aria-labelledby="comparison-disclosure-title"><thead><tr>${columns}</tr></thead><tbody>${rows.join('')}</tbody></table></article>`;
  }
  function draw(result){
@@ -104,7 +104,9 @@
   const notices=current.filter(d=>FundLifecycle.exitEvent(d.fund||d.code)).map(d=>FundLifecycle.notice(d.fund||d.code)).join('');
   correlationObserver?.disconnect();
   output.innerHTML=notices+`<article class="subpanel comparison-summary"><div class="subpanel-heading"><h3>同期收益与回撤</h3><button type="button" class="comparison-export" data-comparison-export>导出区间结果</button></div>
-    <p data-common-dates></p><div data-comparison-metrics></div>
+    <div class="wb-compare-window"><p data-common-dates></p>
+      <div role="group" aria-label="比较时间范围">${[['3','近3月'],['6','近6月'],['12','近1年'],['36','近3年'],['all','全部']].map(([value,text])=>`<button type="button" data-compare-window="${value}" aria-pressed="${value===$('#compare-period').value}">${text}</button>`).join('')}</div></div>
+    <div data-comparison-metrics></div><div data-compare-spread></div>
     <details class="comparison-audit"><summary>回撤峰谷日期与可用净值天数</summary><dl data-comparison-audit></dl>
     <p class="method-note">所有基金采用共同净值日起止。每只基金按区间内自身全部有效复权净值计算最大回撤。峰谷对应这次回撤的高点和低点。</p></details></article>
     <article class="subpanel unified-performance-chart"><div class="subpanel-heading"><h3>累计收益率走势</h3><button class="comparison-range-toggle" type="button" aria-controls="compare-chart-dates" aria-expanded="false">调整日期</button></div>
@@ -124,6 +126,23 @@
   const dateStart=$('.nav-window-start'),dateEnd=$('.nav-window-end'),startInput=$('#comparison-start'),endInput=$('#comparison-end');
   const range=$('.nav-dual-range'),track=range.querySelector('.dual-range-track'),handle=track.querySelector('span'),message=$('[data-range-message]');
   const datesToggle=$('.comparison-range-toggle');
+  const quick=output.querySelectorAll('[data-compare-window]');
+  quick.forEach(button=>button.addEventListener('click',()=>{
+    const period=$('#compare-period');
+    const old=period.value;
+    period.value=button.dataset.compareWindow;
+    const next=comparison(current);
+    if(next.dates.length<2){
+      period.value=old;
+      const note=$('[data-compare-spread]');
+      note.textContent='该时段的共同净值日不足，已保留原比较区间。';
+      note.setAttribute('role','status');
+      return;
+    }
+    save({comparePeriod:period.value,compareStart:null,compareEnd:null});
+    draw(next);
+    output.querySelector(`[data-compare-window="${period.value}"]`)?.focus({preventScroll:true});
+  }));
   datesToggle.addEventListener('click',()=>{
     const nowCollapsed=$('#compare-chart-dates').toggleAttribute('data-collapsed');
     datesToggle.setAttribute('aria-expanded',String(!nowCollapsed));
@@ -173,10 +192,22 @@
     const fundLink=r=>`<a href="${esc(detailLink(r.code))}">${esc(r.name)}<small>${esc(r.code)}</small></a>`;
     const metricRows=[['区间收益',r=>signedPercent(r.stats.return)],['最大回撤',r=>signedPercent(r.stats.drawdown,true)]];
     const pair=series.length===2;
-    const header=pair?series.map(r=>fundLink(r)):metricRows.map(([label])=>label);
+    quick.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.compareWindow===$('#compare-period').value && left===0 && right===last)));
+    const points=x=>Number.isFinite(x)?((x>0?'+':x<0?'−':'')+(Math.abs(x)*100).toFixed(x!==0&&Math.abs(x)<.0001?3:2)):'—';
+    const spread=$('[data-compare-spread]');
+    spread.hidden=!pair;
+    if(pair){
+      const [a,b]=series;
+      const delta=a.stats.return-b.stats.return;
+      const drawdown=a.stats.drawdown-b.stats.drawdown;
+      spread.innerHTML=`<small>${esc(a.name)} 相对 ${esc(b.name)}</small>
+        <span>收益差 <b>${points(delta)}</b> 个百分点</span>
+        <span>回撤幅度${drawdown>0?'少':drawdown<0?'多':'相同'}${drawdown?` <b>${points(Math.abs(drawdown)).replace(/^\+/,'')}</b> 个百分点`:''}</span>`;
+    }
+    const header=pair?series.map((r,i)=>`<span class="wb-series" style="--series:${colors[i]}" aria-hidden="true"></span>${fundLink(r)}`):metricRows.map(([label])=>label);
     const rows=pair
       ?metricRows.map(([label,show])=>[label,series.map(r=>show(r))])
-      :series.map(r=>[fundLink(r),metricRows.map(([,show])=>show(r))]);
+      :series.map((r,i)=>[`<span class="wb-series" style="--series:${colors[i]}" aria-hidden="true"></span>${fundLink(r)}`,metricRows.map(([,show])=>show(r))]);
     $('[data-comparison-metrics]').innerHTML=`<table class="comparison-matrix comparison-matrix-${pair?'pair':'group'}" aria-label="同期收益与最大回撤"><thead><tr><th scope="col">基金</th>${header.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(([label,values])=>`<tr><th scope="row">${label}</th>${values.map(v=>`<td>${v}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
     $('[data-comparison-audit]').innerHTML=series.map(r=>`<div><dt>${esc(r.name)} · ${esc(r.code)}</dt>
       <dd>${r.peakDate?'回撤峰值 '+esc(r.peakDate)+' · 谷值 '+esc(r.troughDate):'区间内无回撤'}</dd><dd>可用净值 ${r.rows.length} 天</dd></div>`).join('');
