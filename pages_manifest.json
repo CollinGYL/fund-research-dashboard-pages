@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T12:20:16+08:00",
+  "generatedAt": "2026-12-25T13:59:49+08:00",
   "source": "dist/web_release/frontend",
   "dataOrigin": "https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com",
   "frontendFiles": {
     "app.js": {
-      "size": 141919,
-      "sha256": "284c0e497094809a975f51c9143e81d66470beb2baa850600e38dc58ea42ec13"
+      "size": 141482,
+      "sha256": "dc8dc4731c8184dffb217998ea0dd609e57b4f4075f934131b2fcab07bfceae2"
     },
     "bond-cb-fusion.css": {
       "size": 3819,
@@ -17,8 +17,8 @@
       "sha256": "23aa58b75154db624c261ee9e58f17742ff0e31aee3f26c3d93a4360a499d2c7"
     },
     "bond-complete.css": {
-      "size": 481712,
-      "sha256": "1f834789180cb3bf194d9b96011a22ab650a8c16f3285bda5fcc0713f5d1e6a4"
+      "size": 480823,
+      "sha256": "6deb47fee331d11ebd8eb5a1dd4cb1c4bec24800c5d007e769c4482ea13bc51c"
     },
     "bond-complete.js": {
       "size": 40433,
@@ -102,7 +102,7 @@
     },
     "compare.html": {
       "size": 9878,
-      "sha256": "d0fa4783567fe78ee2a5483da3e02b6f1d32089045bc0e4280a7f3e1648c7c65"
+      "sha256": "70f68be05db0851227b0346005d148ca3fa90a77c452db6be32ef5d229581eea"
     },
     "compare.js": {
       "size": 23763,
@@ -121,12 +121,12 @@
       "sha256": "271d2d44d9fe48e9b131f1a288b2a540f8a28950b252ce08e910650b7fc741cb"
     },
     "desktop-home.css": {
-      "size": 428139,
-      "sha256": "42ed97a7e523099005f27e6a500434a3345f0fc70709ff5aec1b12c593198d40"
+      "size": 427250,
+      "sha256": "b07c3e98474ded662e14cafdca6143e9aafb3f79ab1d8d9291add4f40dac334d"
     },
     "desktop-home.js": {
-      "size": 389408,
-      "sha256": "30251326e62025dbf51c620b9f66cb264e95ce6f2e9f45bfdd4db4671b193004"
+      "size": 387856,
+      "sha256": "69d8aabcad9cdcee23cf9abf6353998b0611f00405b91d90bcbdf112da0f814e"
     },
     "desktop-nav.js": {
       "size": 11139,
@@ -142,15 +142,15 @@
     },
     "fund.html": {
       "size": 6876,
-      "sha256": "1c08c3d526d43095e6422043f749d3d1c88c21d2043bad47881776dfc8913189"
+      "sha256": "72ede649e2dcf4b551ec7b7f9d2d5d062c2149b57c6e13241e1f38e652ccac32"
     },
     "fund.js": {
       "size": 718369,
       "sha256": "4d67f7506bbdef90c774203c5a510118320969fec46339392142cf3355196770"
     },
     "index.html": {
-      "size": 112534,
-      "sha256": "273385f5505b37ef0b7609ab1cbf92c13c50256b8e8881a35fded870496580df"
+      "size": 110664,
+      "sha256": "44d143a366a74f5efb9ec91dbb6e908f0daef870825d1bdec0b7e1d34e056e8e"
     },
     "industry-bars.js": {
       "size": 7632,
@@ -253,12 +253,12 @@
       "sha256": "8e6069926703c0b0b1bb2b089c8bfe8c3aef1c9a55b8abc684959336b6b7a9e2"
     },
     "workbench.css": {
-      "size": 35231,
-      "sha256": "2feef73dbe75e47fa4fba57bfa1a23c2707f03bfc5c55e18397e0629065619c6"
+      "size": 34342,
+      "sha256": "5efa30847d630479adfde545c72315802f57ecd256ab6b4569b35e81fee7bcb8"
     },
     "workbench.js": {
-      "size": 16638,
-      "sha256": "4890a91156e05b071e7ecd95db33b58364ce68ced8caf2bae96097008dabf14f"
+      "size": 15523,
+      "sha256": "2bf4591e875b0b19ac67d6051e3dd2227a1ae1bf3be245a33147f6ee65135cdc"
     },
     "research-math.js": {
       "size": 23981,

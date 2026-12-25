@@ -3975,9 +3975,9 @@ body.research-v2 {
 .research-v2 :is(button,summary,select,a){-webkit-tap-highlight-color:rgba(166,37,53,.09)}
 .research-v2 :is(button,summary,select){cursor:pointer}
 .research-v2 :is(input,button,select):disabled{cursor:not-allowed}
-.research-v2 :is(.wb-actions,.wb-dialog,.wb-entry,.wb-toast,#wb-pulse,.rv) [hidden],.research-v2 :is(#wb-pulse,.wb-toast,[data-latest-stocks],[data-current-only],.header-fund-search button,[data-kalman-unknown-note])[hidden]{display:none!important}
-.research-v2 :is(.wb-actions,.wb-entry,.wb-toast,.wb-dialog,#wb-pulse,.rv) :is(a,button){transition:background-color .14s,color .14s,border-color .14s}
-.research-v2 :is(.wb-actions,.wb-entry,.wb-toast,.wb-dialog,#wb-pulse,.rv) button{letter-spacing:0;text-transform:none;box-shadow:none}
+.research-v2 :is(.wb-actions,.wb-dialog,.wb-toast,#wb-pulse,.rv) [hidden],.research-v2 :is(#wb-pulse,.wb-toast,[data-latest-stocks],[data-current-only],.header-fund-search button,[data-kalman-unknown-note])[hidden]{display:none!important}
+.research-v2 :is(.wb-actions,.wb-toast,.wb-dialog,#wb-pulse,.rv) :is(a,button){transition:background-color .14s,color .14s,border-color .14s}
+.research-v2 :is(.wb-actions,.wb-toast,.wb-dialog,#wb-pulse,.rv) button{letter-spacing:0;text-transform:none;box-shadow:none}
 body.research-v2.workbench .site-header{
   height:54px!important;min-height:54px!important;padding:0 var(--wb-pad)!important;
   display:flex;align-items:center;gap:22px;background:#fff!important;border-bottom:1px solid var(--wb-light)!important;box-shadow:none!important;
@@ -4106,13 +4106,6 @@ body.research-v2 #fund-grid :is(.manager-tenure-dates,small){color:var(--wb-mute
 body.research-v2 #fund-grid td{padding-block:10px!important}
 body.research-v2 #fund-grid >tr:hover>td{background:#f7fafb!important}
 body.research-v2 #fund-grid :is(.positive,.negative){font-size:15px!important}
-body.research-v2 #fund-grid .wb-entry{display:flex;gap:10px;align-items:center;margin-top:3px}
-body.research-v2 #fund-grid .wb-entry a{display:inline-flex!important;align-items:center!important;color:#42627c!important;font-size:12px!important;line-height:1.5!important;font-weight:550!important;text-decoration:none;min-height:18px;width:auto!important}
-body.research-v2 #fund-grid .wb-entry a:hover{text-decoration:underline;color:var(--wb-red)!important}
-@media(min-width:1100px){
- body.research-v2 #fund-grid .fund-name-cell:has(.wb-entry)>a:first-of-type>strong{white-space:normal;overflow-wrap:break-word}
- body.research-v2 #fund-grid .wb-entry{float:right;position:relative;z-index:1;margin:0 0 2px 10px;gap:12px}
-}
 body.research-v2 .fund-compare-select input{accent-color:var(--wb-red)}
 body.research-v2 .desktop-pagination-bar{border-color:var(--wb-rule)!important;box-shadow:0 -4px 12px rgba(24,36,42,.035)!important}
 body.research-v2 :is(.subpanel,.research-metric-grid,.fund-list-wrap){border-color:var(--wb-rule)!important;box-shadow:none!important}
@@ -4219,7 +4212,7 @@ body.research-v2 #comparison-result :is(th,td){border-color:var(--wb-light)}
 }
 @media(prefers-reduced-motion:reduce){.research-v2 *{scroll-behavior:auto!important;transition-duration:0s!important;animation-duration:0s!important}}
 @media print {
- body.research-v2 :is(.site-header,.research-sidebar,.fund-tab-nav,.wb-actions,.desktop-pagination-bar,.wb-entry){display:none!important}
+ body.research-v2 :is(.site-header,.research-sidebar,.fund-tab-nav,.wb-actions,.desktop-pagination-bar){display:none!important}
  body.research-v2 .subpanel{break-inside:avoid}
  body.research-v2{background:white!important}
 }
@@ -4341,8 +4334,6 @@ body.research-v2 #comparison-result .comparison-matrix thead th{background:#f0f1
  body.research-v2.desktop-home #top .wb-group{flex:0 0 50%;min-width:0;padding-inline:10px;gap:0 4px}
  body.research-v2.desktop-home #top .wb-group small{font-size:clamp(10px,2.9vw,12px);letter-spacing:0;text-align:left;white-space:normal;line-height:1.38}
  .wb-group small em{padding:0}
- body.research-v2 #fund-grid .wb-entry a{min-height:30px!important}
- body.research-v2 #fund-grid .wb-entry{gap:12px!important}
 }
 @media(max-width:375px){
  body.research-v2.desktop-home #top .wb-group{grid-template-rows:21px 30px 31px}

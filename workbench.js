@@ -220,25 +220,7 @@
       const input=global?.offsetWidth?global:home;
       if(input){event.preventDefault();input.focus();input.select();}
     });
-    // Build shortcuts in the same pass as the table. No document-wide scan of URL
-    // mutations, and no dependence on a second lookup of the selected share class.
-    window.placeFundResearchLinks=(grid,items)=>{
-      paintPulse();
-      const wide=window.innerWidth>=1100;
-      for (let i=0;i<items.length;i++){
-        const fund=items[i];
-        if(fund.category!=='active-equity')continue;
-        const first=grid.rows[i]?.cells[0];
-        const link=first?.querySelector('a[href*="fund.html?"]:not([data-direct])');
-        if(!link||first.querySelector('.wb-entry'))continue;
-        const name=esc(link.querySelector('strong')?.textContent||fund.code);
-        const url=esc(link.getAttribute('href'));
-        const nav='<div class="wb-entry"><a data-direct="attribution" href="'+url+'&amp;tab=attribution" aria-label="'+name+' · Brinson">Brinson</a>'+
-          '<a data-direct="simulation" href="'+url+'&amp;tab=simulation" aria-label="'+name+' · 卡尔曼">卡尔曼</a></div>';
-        if(wide && link.parentElement===first)link.insertAdjacentHTML('beforebegin',nav);
-        else first.insertAdjacentHTML('beforeend',nav);
-      }
-    };
+    window.refreshHomeDistribution=paintPulse;
     const nav=$('.category-tabs');
     if(nav)new MutationObserver(paintPulse).observe(nav,{attributes:true,subtree:true,attributeFilter:['aria-selected']});
     paintPulse();

@@ -6,7 +6,7 @@
     <meta name="description" content="覆盖主动权益、纯债、混合债基与转债基金的分类研究看板。" />
     <meta name="robots" content="noindex,nofollow,noarchive,nosnippet,noimageindex" />
     <meta name="referrer" content="no-referrer" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UwqiNGdDGCqb9JYEtvevjsA1I8a0np17xT5s3VhkxeE=' 'sha256-ClsRbXvlWUbfLck1eFOT8fJ171/VxhLLRd1JimPbNW4=' 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UwqiNGdDGCqb9JYEtvevjsA1I8a0np17xT5s3VhkxeE=' 'sha256-bwIMC20CWwPC37ciNOPlLLxAOIRWoD2W2L9X6Ib+b/I=' 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'" />
     <title>财富产品部-基金研究系统看板</title>
     <link rel="preload" as="script" href="https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/home_first_page.js?v=first-v1">
     <meta name="fund-opening" content="https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/home_opening.js?v=1">
@@ -397,11 +397,6 @@
     // A revalidation must not replace the target of a pointer already down.
     if (existing && window.openingFundPress) return;
     const focused = document.activeElement?.closest?.('[data-opening-row]')?.dataset.fundCode;
-    const direct = document.activeElement?.dataset?.direct;
-    // Only the payload’s own active-equity group may grant these shortcuts.
-    const equity = payload.groups?.['active-equity']?.all;
-    const active = new Set(Array.isArray(equity) ? equity : []);
-    const wide = window.innerWidth >= 1100;
     const labels = ['基金 / 代表份额','近1年收益','近1年最大回撤'];
     const items = document.createDocumentFragment();
     for (const code of group) {
@@ -417,19 +412,6 @@
       link.href = 'fund.html?' + new URLSearchParams({code, list:initialLocation});
       link.append(element('strong', name), element('small', code + ' · ' + date));
       first.append(link);
-      if ((category === 'all' || category === 'active-equity') && active.has(code)) {
-        const nav = document.createElement('div');
-        nav.className = 'wb-entry';
-        for (const [tab, title] of [['attribution','Brinson'],['simulation','卡尔曼']]) {
-          const action = element('a', title);
-          action.href = link.getAttribute('href') + '&tab=' + tab;
-          action.dataset.direct = tab;
-          action.setAttribute('aria-label', name + ' · ' + title);
-          nav.append(action);
-        }
-        if (wide) first.prepend(nav);
-        else first.append(nav);
-      }
       for (const [index,value] of [percent(gain,1,true),percent(loss,2,false)].entries()) {
         const cell = row.insertCell();
         cell.dataset.mobileLabel = labels[index + 1];
@@ -446,8 +428,7 @@
     grid.dataset.openingVersion = payload.generated_at;
     if (focused) {
       const row = [...grid.rows].find(item => item.dataset.fundCode === focused);
-      const match = [...(row?.querySelectorAll('a[data-direct]') || [])].find(item => item.dataset.direct === direct);
-      (match || row?.querySelector('a:not([data-direct])'))?.focus({preventScroll:true});
+      row?.querySelector('a[href^="fund.html?"]')?.focus({preventScroll:true});
     }
     selectCategoryHeader(category);
     status();
@@ -510,7 +491,7 @@
 })();
 </script>
 <link rel="stylesheet" href="typography.css?v=8e6069926703">
-    <link rel="preload" as="style" href="desktop-home.css?v=42ed97a7e523" fetchpriority="low"><style id="home-screen-style">/* GitHub Pages 静态站点样式 */
+    <link rel="preload" as="style" href="desktop-home.css?v=b07c3e98474d" fetchpriority="low"><style id="home-screen-style">/* GitHub Pages 静态站点样式 */
 :root {
   --ink: #122235;
   --muted: #67788b;
@@ -1108,9 +1089,9 @@ body.research-v2 {
 }
 .research-v2 :is(button,summary,select,a){-webkit-tap-highlight-color:rgba(166,37,53,.09)}
 .research-v2 :is(button,summary,select){cursor:pointer}
-.research-v2 :is(.wb-actions,.wb-dialog,.wb-entry,.wb-toast,#wb-pulse,.rv) [hidden],.research-v2 :is(#wb-pulse,.wb-toast,[data-latest-stocks],[data-current-only],.header-fund-search button,[data-kalman-unknown-note])[hidden]{display:none!important}
-.research-v2 :is(.wb-actions,.wb-entry,.wb-toast,.wb-dialog,#wb-pulse,.rv) :is(a,button){transition:background-color .14s,color .14s,border-color .14s}
-.research-v2 :is(.wb-actions,.wb-entry,.wb-toast,.wb-dialog,#wb-pulse,.rv) button{letter-spacing:0;text-transform:none;box-shadow:none}
+.research-v2 :is(.wb-actions,.wb-dialog,.wb-toast,#wb-pulse,.rv) [hidden],.research-v2 :is(#wb-pulse,.wb-toast,[data-latest-stocks],[data-current-only],.header-fund-search button,[data-kalman-unknown-note])[hidden]{display:none!important}
+.research-v2 :is(.wb-actions,.wb-toast,.wb-dialog,#wb-pulse,.rv) :is(a,button){transition:background-color .14s,color .14s,border-color .14s}
+.research-v2 :is(.wb-actions,.wb-toast,.wb-dialog,#wb-pulse,.rv) button{letter-spacing:0;text-transform:none;box-shadow:none}
 body.research-v2.workbench .site-header{
   height:54px!important;min-height:54px!important;padding:0 var(--wb-pad)!important;
   display:flex;align-items:center;gap:22px;background:#fff!important;border-bottom:1px solid var(--wb-light)!important;box-shadow:none!important;
@@ -1235,7 +1216,7 @@ body.research-v2.desktop-home #search-result-count{padding:8px 0!important;line-
 body.research-v2.desktop-home #top #wb-pulse{margin-bottom:11px!important}}
 </style>
     
-    <script src="desktop-home.js?v=30251326e620" defer></script>
+    <script src="desktop-home.js?v=69d8aabcad9c" defer></script>
     
     
     
@@ -1257,12 +1238,6 @@ html[data-market-list-entry], html:has(body.desktop-home #samples:target) {scrol
 body.desktop-home #samples .hint-mobile .hint-link{display:none}
 body.desktop-home #samples:has(#mobile-sort option:only-child[disabled]) .hint-mobile .hint-link{display:inline}
 body.desktop-home #samples:has(#mobile-sort option:only-child[disabled]) .hint-mobile .hint-more{display:none}
-/* Keep early links operable even when the main sheet or bundle is late. */
-body.research-v2 #fund-grid [data-opening-row] .wb-entry{display:flex;gap:12px;align-items:center;margin-top:3px}
-body.research-v2 #fund-grid [data-opening-row] .wb-entry a{display:inline-flex!important;align-items:center!important;width:auto!important;min-height:30px;color:#30536f!important;font-size:12px!important;line-height:1.5!important;font-weight:550!important;text-decoration:none}
-body.research-v2 #fund-grid [data-opening-row] .wb-entry a:is(:hover,:focus-visible){text-decoration:underline}
-@media(min-width:1100px){body.research-v2 #fund-grid [data-opening-row] .wb-entry{float:right;position:relative;z-index:1;margin:0 0 2px 10px}
-body.research-v2 #fund-grid [data-opening-row] .wb-entry a{min-height:18px}}
 /* Keep the filter bar in place while the five return distributions arrive. */
 html[data-awaiting-coverage] body.research-v2.desktop-home #top #wb-pulse[hidden]:empty {
   display:grid!important; min-height:147px; place-items:center;color:#56687c;font-size:13px;
@@ -1528,6 +1503,6 @@ body.desktop-home #home-market-research:not(:has(#category-market-content[data-s
   }
   attach();
 })();</script>
-<link id="home-complete-styles" rel="stylesheet" href="desktop-home.css?v=42ed97a7e523" media="print" fetchpriority="low">
+<link id="home-complete-styles" rel="stylesheet" href="desktop-home.css?v=b07c3e98474d" media="print" fetchpriority="low">
 </body>
 </html>

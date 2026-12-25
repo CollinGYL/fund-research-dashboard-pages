@@ -3343,16 +3343,14 @@ function renderFunds(refreshOpenSuggestions = true) {
   const searchHistory = lifecyclePoolScope === 'current'
     ? `<a href="index.html?pool=history&amp;navDate=latest&amp;q=${query}#samples">查看含已退出基金的历史目录</a>` : '';
   const openingFocus = document.activeElement?.closest?.('[data-opening-row]')?.dataset.fundCode;
-  const openingTab = document.activeElement?.dataset?.direct;
   grid.innerHTML = pageItems.length
     ? pageItems.map(fundRow).join("")
     : `<tr><td colspan="${columnCount}" class="empty-state fund-search-empty">没有找到匹配的基金。${searchAll || searchHistory ? `<div class="fund-search-empty-actions">${searchAll}${searchHistory}</div>` : ''}</td></tr>`;
   prepareMobileFundCards(window.matchMedia?.('(max-width:620px)')?.matches ?? true);
-  window.placeFundResearchLinks?.(grid,pageItems);
+  window.refreshHomeDistribution?.();
   if (openingFocus) {
     const row = grid.querySelector(`tr[data-fund-code="${openingFocus}"]`);
-    const direct = [...(row?.querySelectorAll('a[data-direct]') || [])].find(link => link.dataset.direct === openingTab);
-    (direct || row?.querySelector('a:not([data-direct])'))?.focus({preventScroll:true});
+    row?.querySelector('a[href^="fund.html?"]')?.focus({preventScroll:true});
   }
   renderPagination(total);
   renderDecisionControls(visible);
@@ -4313,15 +4311,11 @@ function bindFundComparisonSelection() {
       input=row.querySelector('[data-compare-select]');
       input.addEventListener('change',()=>{if(input.checked&&selectedComparisonCodes.size<4)selectedComparisonCodes.add(row.dataset.fundCode);else selectedComparisonCodes.delete(row.dataset.fundCode);bindFundComparisonSelection();});
     }
-    const fundLink = row.querySelector('a[href^="fund.html?"]:not([data-direct])');
+    const fundLink = row.querySelector('a[href^="fund.html?"]');
     const fund = byCode.get(row.dataset.fundCode);
     if (fundLink && fund) {
       const next = fundHref(fund);
       if (fundLink.getAttribute('href') !== next) fundLink.href = next;
-      for (const entry of row.querySelectorAll('a[data-direct]')) {
-        const target = next + '&tab=' + entry.dataset.direct;
-        if (entry.getAttribute('href') !== target) entry.href = target;
-      }
     }
     const candidate=FundLifecycle.comparisonGroup(fund);
     input.checked=selectedComparisonCodes.has(row.dataset.fundCode);
@@ -4848,25 +4842,7 @@ function bindFundComparisonSelection() {
       const input=global?.offsetWidth?global:home;
       if(input){event.preventDefault();input.focus();input.select();}
     });
-    // Build shortcuts in the same pass as the table. No document-wide scan of URL
-    // mutations, and no dependence on a second lookup of the selected share class.
-    window.placeFundResearchLinks=(grid,items)=>{
-      paintPulse();
-      const wide=window.innerWidth>=1100;
-      for (let i=0;i<items.length;i++){
-        const fund=items[i];
-        if(fund.category!=='active-equity')continue;
-        const first=grid.rows[i]?.cells[0];
-        const link=first?.querySelector('a[href*="fund.html?"]:not([data-direct])');
-        if(!link||first.querySelector('.wb-entry'))continue;
-        const name=esc(link.querySelector('strong')?.textContent||fund.code);
-        const url=esc(link.getAttribute('href'));
-        const nav='<div class="wb-entry"><a data-direct="attribution" href="'+url+'&amp;tab=attribution" aria-label="'+name+' · Brinson">Brinson</a>'+
-          '<a data-direct="simulation" href="'+url+'&amp;tab=simulation" aria-label="'+name+' · 卡尔曼">卡尔曼</a></div>';
-        if(wide && link.parentElement===first)link.insertAdjacentHTML('beforebegin',nav);
-        else first.insertAdjacentHTML('beforeend',nav);
-      }
-    };
+    window.refreshHomeDistribution=paintPulse;
     const nav=$('.category-tabs');
     if(nav)new MutationObserver(paintPulse).observe(nav,{attributes:true,subtree:true,attributeFilter:['aria-selected']});
     paintPulse();
