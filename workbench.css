@@ -141,7 +141,23 @@ body.research-v2 #fund-grid .fund-name-cell>a:first-of-type:hover strong{color:v
 body.research-v2 #fund-grid :is(.manager-tenure-dates,small){color:var(--wb-muted)!important;font-size:12px!important;line-height:1.5}
 body.research-v2 #fund-grid td{padding-block:10px!important}
 body.research-v2 #fund-grid >tr:hover>td{background:#f7fafb!important}
-body.research-v2 #fund-grid :is(.positive,.negative){font-size:15px!important}
+/* Sign classes also mark the small drawdown annotation. Only a primary value gets the larger size. */
+body.research-v2 #fund-grid strong:is(.positive,.negative,.value-zero),
+body.research-v2 #fund-grid .period-cell > strong{font-size:15px!important}
+body.research-v2 #fund-grid :is(.period-cell,.equity-risk-cell,.equity-stock-cell) > small{
+  white-space:normal;word-break:normal;overflow-wrap:anywhere;line-height:1.5;
+}
+body.research-v2 #fund-grid .period-cell > strong{white-space:normal;word-break:normal;overflow-wrap:anywhere}
+@media(min-width:621px) and (max-width:760px){
+  body.research-v2.desktop-home #samples .fund-list-table.active-equity-mode{
+    width:var(--complete-table-width)!important;min-width:var(--complete-table-width)!important;table-layout:fixed!important;
+  }
+  body.research-v2 #samples .fund-list-table.active-equity-mode colgroup{display:table-column-group}
+}
+@media(max-width:760px){
+  body.research-v2.desktop-home #fund-subtype-tabs:not([hidden]){display:flex;flex-wrap:wrap;gap:4px;height:auto}
+  body.research-v2.desktop-home #fund-subtype-tabs button{flex:1 0 auto;white-space:nowrap;min-width:max-content}
+}
 body.research-v2 .fund-compare-select input{accent-color:var(--wb-red)}
 body.research-v2 .desktop-pagination-bar{border-color:var(--wb-rule)!important;box-shadow:0 -4px 12px rgba(24,36,42,.035)!important}
 body.research-v2 :is(.subpanel,.research-metric-grid,.fund-list-wrap){border-color:var(--wb-rule)!important;box-shadow:none!important}
@@ -191,6 +207,8 @@ body.research-v2 #comparison-result :is(th,td){border-color:var(--wb-light)}
 }
 @media(max-width:760px){
  body.research-v2{--wb-pad:15px;--desktop-header-height:50px}
+ /* Desktops measure these offsets inline. Reset them when the same tab becomes narrow. */
+ body.research-v2.desktop-detail{--desktop-header-height:50px!important;--desktop-category-height:44px!important}
  body.research-v2.workbench .site-header{height:50px!important;min-height:50px!important;justify-content:space-between;gap:6px}
  body.research-v2.workbench .site-header .brand{gap:6px}
  body.research-v2.workbench .site-header .brand strong{font-size:15px!important;letter-spacing:0!important;white-space:nowrap}
@@ -243,6 +261,9 @@ body.research-v2 #comparison-result :is(th,td){border-color:var(--wb-light)}
  .wb-secondary{grid-template-columns:1fr}
 }
 @media(max-width:370px){
+ body.research-v2.workbench .site-header{padding-inline:8px!important}
+ body.research-v2.workbench .site-header .brand{flex-shrink:0}
+ body.research-v2.workbench .site-header .brand strong{font-size:14px!important}
  body.research-v2.workbench .site-header .brand .wb-mark{display:none!important}
  .wb-actions .wb-copy{padding:4px}
 }
@@ -371,6 +392,15 @@ body.research-v2 #comparison-result .comparison-matrix thead th{background:#f0f1
  body.research-v2.desktop-home #top .wb-group small{font-size:clamp(10px,2.9vw,12px);letter-spacing:0;text-align:left;white-space:normal;line-height:1.38}
  .wb-group small em{padding:0}
 }
+/* Size numeric columns from their actual contents on the smallest screens. */
+@media(max-width:460px){
+ body.research-v2 #comparison-result [data-comparison-metrics] .comparison-matrix{table-layout:auto}
+ body.research-v2 #comparison-result .comparison-matrix :is(th,td){padding-inline:4px;font-size:13px}
+ body.research-v2 #comparison-result .comparison-matrix td strong{font-size:clamp(14px,4vw,16px)}
+ body.research-v2 #comparison-result .comparison-matrix-group tr>:first-child{width:40%}
+ body.research-v2 #comparison-result .comparison-matrix-group thead th{white-space:nowrap}
+ body.research-v2 #comparison-result .comparison-matrix-group .wb-series{margin-left:0}
+}
 @media(max-width:375px){
  body.research-v2.desktop-home #top .wb-group{grid-template-rows:21px 30px 31px}
  body.research-v2.desktop-home #top .wb-group small em{display:block;height:0;overflow:hidden}
@@ -383,3 +413,35 @@ body.research-v2 #wb-pulse .wb-paging button{border:0;color:var(--wb-ink);backgr
 body.research-v2 #wb-pulse .wb-paging button:disabled{color:#a8b0b4;cursor:default}
 @media(max-width:760px){.wb-paging{justify-content:space-between}}
 
+
+/* Keep whole values visible beside the frozen industry when a contribution table scrolls. */
+@supports (width: 1cqi) {
+ @media(max-width:1060px){
+  body.research-v2 #fund-page .rv .rv-table-wrap:has(> .rv-grid [data-bf-expand]){
+    --industry-width:94px;container:contributions / inline-size;
+    scroll-snap-type:x proximity;scroll-padding-inline-start:var(--industry-width)
+  }
+  body.research-v2 #fund-page .rv .rv-grid:has([data-bf-expand]){
+    --shown:var(--contribution-count,3);
+    table-layout:fixed!important;
+    width:calc(var(--industry-width) + 8 * (100cqi - var(--industry-width)) / var(--shown))
+  }
+  body.research-v2 #fund-page .rv .rv-grid:has([data-bf-expand]) > thead th:first-child{width:var(--industry-width)}
+  body.research-v2 #fund-page .rv .rv-grid:has([data-bf-expand]) > thead th:not(:first-child){scroll-snap-align:none start}
+  body.research-v2 #fund-page .rv .rv-grid:has([data-bf-expand]) > :is(thead,tbody) > tr > :is(td,th):not(:first-child){padding-inline:4px!important}
+  body.research-v2 #fund-page .rv .rv-grid:has([data-bf-expand]) > thead th button{
+    display:inline-flex;align-items:center;justify-content:flex-end;max-width:100%;white-space:normal;text-wrap:balance;font-size:12px
+  }
+  body.research-v2 #fund-page .rv .rv-grid:has([data-bf-expand]) > thead th button i{margin-left:2px}
+  body.research-v2 #fund-page .rv .rv-grid:has([data-bf-expand]) .rv-track{min-width:0}
+  @container contributions (min-width:354px){.rv .rv-grid{--contribution-count:4}}
+  @container contributions (min-width:444px){.rv .rv-grid{--contribution-count:5}}
+  @container contributions (min-width:514px){.rv .rv-grid{--contribution-count:6}}
+  @container contributions (min-width:584px){.rv .rv-grid{--contribution-count:7}}
+  @container contributions (min-width:654px){.rv .rv-grid{--contribution-count:8}}
+ }
+ @media(min-width:761px) and (max-width:1060px){
+  body.research-v2 #fund-page .rv .rv-table-wrap:has(> .rv-grid [data-bf-expand]){--industry-width:120px}
+  body.research-v2 #fund-page .rv .rv-grid [data-bf-expand]{white-space:normal;text-align:left}
+ }
+}

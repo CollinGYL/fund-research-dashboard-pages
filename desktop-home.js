@@ -2826,7 +2826,8 @@ function renderListHead() {
   const table = listHead.closest("table");
   table?.classList.toggle("all-fund-mode", activeCategory === "all");
   if (activeCategory === 'active-equity') {
-    const widths = [240,300,100,...periods.map(([key])=>key === 'tenure' ? 110 : 92),92,138,100];
+    // Budget for two lines (return and drawdown), the longer annual label and the year rank.
+    const widths = [240, 300, 108, ...periods.map(([key]) => key === 'tenure' ? 120 : 112), 136, 164, 100];
     const columns = document.createElement('colgroup');
     columns.dataset.completeWidths = 'true';
     columns.innerHTML = widths.map(width=>`<col style="width:${width}px">`).join('');

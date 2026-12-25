@@ -537,7 +537,7 @@ function sentimentGrid(quarterly,{w=680,rowH=26}={}){
   const seenYr=new Set();
   data.forEach((r,i)=>{const yr=r.e.slice(0,4);if(seenYr.has(yr))return;seenYr.add(yr);
     const x=pl+i*cw;
-    E("text",{x,y:pt-8,"text-anchor":"start",class:"axlbl"},s).textContent=yr;
+    E("text",{x:i===0?x-5:x,y:pt-8,"text-anchor":i===0?"end":"start",class:"axlbl"},s).textContent=yr;
     E("line",{x1:x,y1:pt-3,x2:x,y2:h-pb,class:"grid"},s);});
   rows.forEach((row,ri)=>{
     const y=pt+ri*rowH;

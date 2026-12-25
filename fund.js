@@ -1454,7 +1454,7 @@ function renderMiniLineChart(series, lines, ariaLabel, timeAxis = false, navDisp
   if (!series || series.length < 2) return '<p class="empty-copy">趋势数据不足。</p>';
   const width = 900;
   const height = 250;
-  const margin = { top: 24, right: 24, bottom: 42, left: 54 };
+  const margin = { top: 24, right: 24, bottom: 42, left: 72 };
   const values = series.flatMap((item) => lines.map((line) => isFiniteValue(item[line.key]) ? Number(item[line.key]) : NaN).filter(Number.isFinite));
   const axis = navDisplay ? performanceNavAxis(values.map(fund => ({ fund }))) : ReviewCore.scale(values);
   const {min, max, ticks: axisTicks} = axis;
@@ -1518,7 +1518,7 @@ function bindMiniLineCharts() {
     if (!svg || !target || !crosshair || !card || data.length < 2) return;
     const width = 900;
     const height = 250;
-    const margin = { top: 24, right: 24, bottom: 42, left: 54 };
+    const margin = { top: 24, right: 24, bottom: 42, left: 72 };
     const min = Number(svg.dataset.min);
     const max = Number(svg.dataset.max);
     const labels = (svg.dataset.labels || "").split("|");
@@ -1897,7 +1897,8 @@ function renderAssetAllocationAreaChart(history = []) {
     if (Number.isFinite(row.leverage)) values.push(row.leverage);
   }
   const axis = ReviewCore.scale(values);
-  const left = Math.max(58, ...axis.ticks.map(tick => 17 + pct(tick, 0).length * 18));
+  // Leave room for a full 200% tick at the largest responsive axis font.
+  const left = Math.max(64, ...axis.ticks.map(tick => 22 + pct(tick, 0).length * 23));
   const x = fraction => left + fraction * (right - left);
   const y = value => bottom - (value - axis.min) / (axis.max - axis.min) * (bottom - top);
   const columns = periods.map(({row, label, start, end}) => {
@@ -1917,6 +1918,8 @@ function renderAssetAllocationAreaChart(history = []) {
     }).join('');
   }).join('');
   const ticks = chartTickIndexes(periods.length, 7);
+  // Keep endpoints and a central date on narrow screens, regardless of the number of Y ticks.
+  const compactTicks = new Set(chartTickIndexes(periods.length, periods.length === 4 ? 2 : 3));
   const gapLegend = periods.some(({row}) => !row || row.total === null) ? '<span class="asset-gap-key">无可用披露</span>' : '';
   return `
     <div class="asset-allocation-legend">${assetAllocationLayers.map(({key,label}) => `<span class="asset-area-${key}">${label}</span>`).join('')}${gapLegend}</div>
@@ -1925,7 +1928,7 @@ function renderAssetAllocationAreaChart(history = []) {
         <defs><pattern id="asset-disclosure-gap" width="7" height="7" patternUnits="userSpaceOnUse"><path d="M-1 1L1 -1M0 7L7 0M6 8L8 6" stroke="#d7d1c6" stroke-width="1"/></pattern></defs>
         ${axis.ticks.map(tick => `<line x1="${left}" y1="${y(tick)}" x2="${right}" y2="${y(tick)}" class="chart-grid-line"/><text x="${left-9}" y="${y(tick)+4}" class="chart-axis-label" text-anchor="end">${pct(tick,0)}</text>`).join('')}
         ${columns}
-        ${ticks.map(index => `<text x="${x((periods[index].start+periods[index].end)/2)}" y="${height-15}" class="chart-axis-label chart-axis-date" text-anchor="${index === 0 ? 'start' : index === periods.length-1 ? 'end' : 'middle'}">${periods[index].label}</text>`).join('')}
+        ${ticks.map(index => `<text x="${x((periods[index].start+periods[index].end)/2)}" y="${height-15}" class="chart-axis-label chart-axis-date${compactTicks.has(index) ? '' : ' asset-extra-date'}" text-anchor="${index === 0 ? 'start' : index === periods.length-1 ? 'end' : 'middle'}">${periods[index].label}</text>`).join('')}
         <line x1="${left}" y1="${top}" x2="${left}" y2="${bottom}" class="asset-allocation-crosshair" hidden/>
         <rect x="${left}" y="${top}" width="${right-left}" height="${bottom-top}" class="asset-allocation-hover-target"/>
       </svg></div><div class="asset-allocation-hover-card" hidden></div>
@@ -2435,11 +2438,15 @@ function renderHeavyStockTrendChartV2(stock, selectedStart = null, selectedEnd =
     { length: Math.max(lastYear - firstYear - 1, 0) },
     (_, index) => Date.UTC(firstYear + index + 1, 0, 1),
   ).filter((time) => time > minTime && time < maxTime);
-  const timeTicks = [
-    minTime,
-    ...yearTicks,
-    maxTime,
-  ];
+  // A December start and the next January can be only one pixel apart.
+  // Retain the endpoint years and space only the intermediate axis captions.
+  const timeTicks = [minTime];
+  const tickGap = (maxTime - minTime) / (width - margin.left - margin.right);
+  for (const tick of yearTicks) {
+    if (tick - timeTicks.at(-1) >= tickGap * (timeTicks.length === 1 ? 46 : 32)
+      && maxTime - tick >= tickGap * 46) timeTicks.push(tick);
+  }
+  if (lastYear !== firstYear) timeTicks.push(maxTime);
   const reportLabel = (date) => {
     const [year, month] = date.split("-");
     return {
@@ -6018,7 +6025,7 @@ function renderBondStructureAreaChart(history = []) {
   const max = Math.max(...totals, 1) * 1.06;
   const width = 900;
   const height = 300;
-  const margin = { top: 24, right: 24, bottom: 42, left: 54 };
+  const margin = { top: 24, right: 24, bottom: 42, left: 72 };
   const plotBottom = height - margin.bottom;
   const x = (index) => margin.left + index / Math.max(data.length - 1, 1) * (width - margin.left - margin.right);
   const y = (value) => margin.top + (max - value) / max * (plotBottom - margin.top);

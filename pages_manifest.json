@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-25T13:59:49+08:00",
+  "generatedAt": "2026-12-25T16:46:42+08:00",
   "source": "dist/web_release/frontend",
   "dataOrigin": "https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com",
   "frontendFiles": {
     "app.js": {
-      "size": 141482,
-      "sha256": "dc8dc4731c8184dffb217998ea0dd609e57b4f4075f934131b2fcab07bfceae2"
+      "size": 141586,
+      "sha256": "a9df1ab9527939db41ff05d351b4f5c883de4dd61ebd850063385e9eb97dd40b"
     },
     "bond-cb-fusion.css": {
       "size": 3819,
@@ -17,12 +17,12 @@
       "sha256": "23aa58b75154db624c261ee9e58f17742ff0e31aee3f26c3d93a4360a499d2c7"
     },
     "bond-complete.css": {
-      "size": 480823,
-      "sha256": "6deb47fee331d11ebd8eb5a1dd4cb1c4bec24800c5d007e769c4482ea13bc51c"
+      "size": 487558,
+      "sha256": "4ee65223617e2317e52fefb5d5254be2d5425a9da67dd5a53841174814163a66"
     },
     "bond-complete.js": {
-      "size": 40433,
-      "sha256": "f3f68e89f58e39b3e45ffa309c7fa47815ff7aa88e088613ea4355961c5a3ae8"
+      "size": 40547,
+      "sha256": "08a847167e75d0955b1138eaffe3e9ab13dd095c55e7b91ec580fd6c7f8da90b"
     },
     "bond-visual-details.js": {
       "size": 18147,
@@ -42,7 +42,7 @@
     },
     "fund-selection.js": {
       "size": 19770,
-      "sha256": "2e09356cf49debe63ec9d6a6bf0d5aad690f5f97947b00a243a9c39ca9a45de2"
+      "sha256": "080d85611a0f562fa0bb34d5e2940659de14e838f9d40b663e9a29f6a995e3ff"
     },
     "fund-selection.css": {
       "size": 4992,
@@ -57,16 +57,16 @@
       "sha256": "b29f219c004614d217431a51debac0037a465541e0e934115cf4998006054514"
     },
     "bond-lab-history.html": {
-      "size": 4981449,
-      "sha256": "0c8f1eefafa7eb20606328e8a1cfc259baf3d9dd4f0644cd74df1fab66836a1c"
+      "size": 4983833,
+      "sha256": "e2ffca4af7227f95a922b945b5dc32b7e55fb483656c87144ab292816b6508c1"
     },
     "bond-lab-pit.html": {
-      "size": 12410189,
-      "sha256": "86356ee2d09a25adb485dbc62d80a4a4f5f075f8865fc20c3969b8b1887aaaa2"
+      "size": 12412552,
+      "sha256": "881b8ca55fd90339025d32e9e2a425121cb56a66ec1ea3036c96a4a2b53b599d"
     },
     "bond-lab-threshold.html": {
-      "size": 53895,
-      "sha256": "6252523aaea1c7ac5f3b288a7d4c2a414c0e39c4f19b4ca10ee6fdfc4b8e15ec"
+      "size": 54479,
+      "sha256": "b68e6ad68084797a2b468bf9190903292a23920c6c73d48de077a3fc257b9a33"
     },
     "bond-market-comparison.css": {
       "size": 5453,
@@ -81,28 +81,28 @@
       "sha256": "0702562da6f4919f99839185d661cec4eba2a95173ea6c5f4982b146e5d623de"
     },
     "bond-methodology.html": {
-      "size": 39865,
-      "sha256": "66745ae6842d8c0c84efd1e54a9c752495309d18e88490d09d7bb37bf3312b3e"
+      "size": 39888,
+      "sha256": "6358e772317306377b6f5683fc5494a938291e4b9fc644cf21f50df612e563a0"
     },
     "bond-original-hybrid.html": {
       "size": 2827396,
       "sha256": "a2172fc39e7088fb242ade3cf2c4b0e5465f83a7021115a6c4163a14da569df3"
     },
     "bond-original-single.html": {
-      "size": 729776,
-      "sha256": "ab3a25a7ab902bd1af9d4a5f4736622aab02366b78f06b8f1e9a2db02869faa3"
+      "size": 729800,
+      "sha256": "d7d188690f102157d1a4e2f541a7c5d8b63b46bb910b49263618f37526bea1c5"
     },
     "bond-research.html": {
       "size": 6254,
-      "sha256": "0cfda6d91ab08b31e9f714b482e33e2467ed2f9d3a465c8360c848d79d3f9523"
+      "sha256": "19eaf98b607614e2f49306bf554cdde6cccb8c17f4a5c53a818f64815630ea6d"
     },
     "changes.html": {
       "size": 2276,
-      "sha256": "4fbf1146b87de1aa033b1046f532d998018453c28ee4b4c63139633adde63577"
+      "sha256": "8d9667175dbb3f54cd228b41c4b6b53cc5e0972065e5fc9deb3b34f4ffeadbd1"
     },
     "compare.html": {
       "size": 9878,
-      "sha256": "70f68be05db0851227b0346005d148ca3fa90a77c452db6be32ef5d229581eea"
+      "sha256": "1168fb51c0a08c03b061c14d7b9a9e91884377fb91a2bf21ee4014fbb7d67897"
     },
     "compare.js": {
       "size": 23763,
@@ -121,12 +121,12 @@
       "sha256": "271d2d44d9fe48e9b131f1a288b2a540f8a28950b252ce08e910650b7fc741cb"
     },
     "desktop-home.css": {
-      "size": 427250,
-      "sha256": "b07c3e98474ded662e14cafdca6143e9aafb3f79ab1d8d9291add4f40dac334d"
+      "size": 433985,
+      "sha256": "bb639e6c3a8aed53ae30fd3112e6063685c4e51c9cd93c5e95b5e10a208c3775"
     },
     "desktop-home.js": {
-      "size": 387856,
-      "sha256": "69d8aabcad9cdcee23cf9abf6353998b0611f00405b91d90bcbdf112da0f814e"
+      "size": 387960,
+      "sha256": "7a5ab2cafdda61dd4c1b406e46ca40ac6c719fc586725131e62a7ed86743a780"
     },
     "desktop-nav.js": {
       "size": 11139,
@@ -142,15 +142,15 @@
     },
     "fund.html": {
       "size": 6876,
-      "sha256": "72ede649e2dcf4b551ec7b7f9d2d5d062c2149b57c6e13241e1f38e652ccac32"
+      "sha256": "9b40f083ee3076213c4760fc7be4bc6042fcaeabe2a54380db50687270441112"
     },
     "fund.js": {
-      "size": 718369,
-      "sha256": "4d67f7506bbdef90c774203c5a510118320969fec46339392142cf3355196770"
+      "size": 719111,
+      "sha256": "a587cdc4c1f66f9ffe7f3226f7068e323783fb9491cef5ffc1bf8f89a3f3b024"
     },
     "index.html": {
-      "size": 110664,
-      "sha256": "44d143a366a74f5efb9ec91dbb6e908f0daef870825d1bdec0b7e1d34e056e8e"
+      "size": 111160,
+      "sha256": "ae12637663365875b4beb618dd34158169da198da49657fef276797481690c8b"
     },
     "industry-bars.js": {
       "size": 7632,
@@ -169,8 +169,8 @@
       "sha256": "7caca2c1b4c0c4a42c3accbd43ceae235d99d5a4cffb1aef2266ff3305557d78"
     },
     "pure-bond-reference.js": {
-      "size": 135244,
-      "sha256": "a18115f4656aed6284001a0ba42a15db3a0b38d193e5a0eff6d1b0e61a03e3b4"
+      "size": 135490,
+      "sha256": "415d79d79744ac2756831452a8946f99a9fce4bb7a37b032ccb42670ee571288"
     },
     "research-core.js": {
       "size": 38013,
@@ -189,16 +189,16 @@
       "sha256": "331ea9090db0c9f6f597bd9840fd5b171830f6e0b3ba1cb24dfa91f0c95aedc1"
     },
     "site-integration.css": {
-      "size": 60572,
-      "sha256": "e903ee21821041116442df7241ad4ff456678f2c0d87ed26bb06ef93aacb3c85"
+      "size": 63065,
+      "sha256": "79d7244593ee840541294fa31d429afc5d173b9e59a83b3d2f97aedd262b5353"
     },
     "site-integration.js": {
       "size": 7587,
       "sha256": "29aa29f8a7ed7357eb5792806bb4d35b95746a659120292c30f8810a70381e6f"
     },
     "styles.css": {
-      "size": 233465,
-      "sha256": "aed1af97cc9e8881c8772c1587691fae3127a0ef5773b7483ddf3fe3d1f8c620"
+      "size": 233445,
+      "sha256": "9d86680a06dc8f4056f43c993c48b4dbf7c920c935bbd2899ed36461643fdf71"
     },
     "ui-integration.css": {
       "size": 9143,
@@ -253,8 +253,8 @@
       "sha256": "8e6069926703c0b0b1bb2b089c8bfe8c3aef1c9a55b8abc684959336b6b7a9e2"
     },
     "workbench.css": {
-      "size": 34342,
-      "sha256": "5efa30847d630479adfde545c72315802f57ecd256ab6b4569b35e81fee7bcb8"
+      "size": 38604,
+      "sha256": "e9e8db02f9f575bd353be44309c0af12111112b6a1030c23d9b3a510a61f19a3"
     },
     "workbench.js": {
       "size": 15523,

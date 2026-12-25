@@ -57,7 +57,7 @@ function selectionScatter(rows){
  if(!rows.length)return '<p class="method-note">当前类别／搜索条件下没有满足区间数据要求的基金。</p>';
  // Use screen-sized SVG units so a wide page does not enlarge the plot or its text.
  const w=Math.max(300,Math.round(host.clientWidth?host.clientWidth-34:920)),h=Math.max(280,Math.min(360,Math.round((root.innerHeight||800)*.43)));
- const p=library.windows[selectionWindow],id=__chartSeq++,pl=65,pr=22,pt=20,pb=48,pw=w-pl-pr,ph=h-pt-pb;
+ const p=library.windows[selectionWindow],id=__chartSeq++,pl=86,pr=32,pt=20,pb=48,pw=w-pl-pr,ph=h-pt-pb;
  const xs=rows.map(r=>r.ann),ys=rows.map(r=>r.vol);
  const xAxis=root.FundResearch.displayAxis(xs,{includeZero:true,steps:5}),yAxis=root.FundResearch.displayAxis(ys,{includeZero:true,floor:0,steps:5});
  const {min:xmin,max:xmax}=xAxis,{min:ymin,max:ymax}=yAxis;

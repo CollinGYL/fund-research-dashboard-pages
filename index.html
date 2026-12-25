@@ -491,7 +491,7 @@
 })();
 </script>
 <link rel="stylesheet" href="typography.css?v=8e6069926703">
-    <link rel="preload" as="style" href="desktop-home.css?v=b07c3e98474d" fetchpriority="low"><style id="home-screen-style">/* GitHub Pages 静态站点样式 */
+    <link rel="preload" as="style" href="desktop-home.css?v=bb639e6c3a8a" fetchpriority="low"><style id="home-screen-style">/* GitHub Pages 静态站点样式 */
 :root {
   --ink: #122235;
   --muted: #67788b;
@@ -1064,6 +1064,7 @@ body.compact-home.workbench.warm-workbench.desktop-home #clear-decision-filters 
 /* A native Chinese sans fallback avoids the host's unavailable PingFang regular face. */
 body.workbench.warm-workbench{font-family:Arial,"Hiragino Sans GB","Microsoft YaHei","PingFang SC",sans-serif}
 body.workbench.warm-workbench :is(button,input,select,textarea,svg text){font-family:Arial,"Hiragino Sans GB","Microsoft YaHei","PingFang SC",sans-serif!important}
+@media(max-width:380px){body.research-v2.desktop-home #fund-pagination{position:static;justify-content:center}}
 @media(max-width:600px){body.workbench .fund-pagination{flex-wrap:wrap;gap:8px;}}
 @media (max-width:620px){body.desktop-home .list-toolbar .decision-view-switch {
     display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:1 0 100%;width:100%;min-width:0;gap:4px;
@@ -1157,7 +1158,9 @@ body.research-v2 #fund-list-head tr th{color:#3c4957!important;background:#efefe
 body.research-v2 #fund-grid .fund-name-cell>a:first-of-type strong{font-size:15px!important;color:#1b405d!important;font-weight:650}
 body.research-v2 #fund-grid :is(.manager-tenure-dates,small){color:var(--wb-muted)!important;font-size:12px!important;line-height:1.5}
 body.research-v2 #fund-grid td{padding-block:10px!important}
-body.research-v2 #fund-grid :is(.positive,.negative){font-size:15px!important}
+/* Sign classes also mark the small drawdown annotation. Only a primary value gets the larger size. */
+body.research-v2 #fund-grid strong:is(.positive,.negative,.value-zero),
+body.research-v2 #fund-grid .period-cell > strong{font-size:15px!important}
 body.research-v2 .desktop-pagination-bar{border-color:var(--wb-rule)!important;box-shadow:0 -4px 12px rgba(24,36,42,.035)!important}
 body.research-v2 :is(.subpanel,.research-metric-grid,.fund-list-wrap){border-color:var(--wb-rule)!important;box-shadow:none!important}
 body.research-v2 :is(.subpanel,.fund-list-wrap){border-radius:6px!important}
@@ -1186,7 +1189,10 @@ body.research-v2.desktop-home #fund-search{padding-left:30px!important;font-size
 .wb-home-row .search-box:after{left:19px}
 body.research-v2.desktop-home #top #home-market-research{padding:12px!important}
 body.research-v2.desktop-home #home-market-summary{font-size:16px!important}}
-@media(max-width:370px){body.research-v2.workbench .site-header .brand .wb-mark{display:none!important}
+@media(max-width:370px){body.research-v2.workbench .site-header{padding-inline:8px!important}
+body.research-v2.workbench .site-header .brand{flex-shrink:0}
+body.research-v2.workbench .site-header .brand strong{font-size:14px!important}
+body.research-v2.workbench .site-header .brand .wb-mark{display:none!important}
 .wb-actions .wb-copy{padding:4px}}
 /* Keep the original typographic layer authoritative while tuning the hierarchy. */
 @layer dashboard-typography{.research-v2 #workspace-category-title,.research-v2 #fund-page .fund-page-hero h1{font-size:27px!important}
@@ -1216,7 +1222,7 @@ body.research-v2.desktop-home #search-result-count{padding:8px 0!important;line-
 body.research-v2.desktop-home #top #wb-pulse{margin-bottom:11px!important}}
 </style>
     
-    <script src="desktop-home.js?v=69d8aabcad9c" defer></script>
+    <script src="desktop-home.js?v=7a5ab2cafdda" defer></script>
     
     
     
@@ -1503,6 +1509,6 @@ body.desktop-home #home-market-research:not(:has(#category-market-content[data-s
   }
   attach();
 })();</script>
-<link id="home-complete-styles" rel="stylesheet" href="desktop-home.css?v=b07c3e98474d" media="print" fetchpriority="low">
+<link id="home-complete-styles" rel="stylesheet" href="desktop-home.css?v=bb639e6c3a8a" media="print" fetchpriority="low">
 </body>
 </html>

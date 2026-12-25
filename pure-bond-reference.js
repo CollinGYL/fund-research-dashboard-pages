@@ -98,7 +98,14 @@ function lineChart(series,opt={}){
   if(opt.refLine!=null){const y=Y(opt.refLine);svg+=`<line x1="${pl}" y1="${y.toFixed(1)}" x2="${w-pr}" y2="${y.toFixed(1)}" stroke="${opt.refLineColor||"#c0392b"}" stroke-width="1.4" stroke-dasharray="5,4"/>`;}
   const navDates=opt.navDisplay?[...new Set(allx)].sort((a,b)=>a-b):[];
   const dateTicks=opt.navDisplay?performanceHalfYearTicks(new Date(x0f).toISOString().slice(0,10),new Date(x1f).toISOString().slice(0,10),pw).filter(t=>t.label).map(t=>[t.date,t.date]):xTicks(x0f,x1f);
-  dateTicks.forEach(([dt,lb])=>{const x=X(+new Date(dt));svg+=`<text x="${x.toFixed(1)}" y="${h-7}" text-anchor="middle" font-size="11" fill="#7b8a98">${lb}</text>`;});
+  // The comparison SVG can shrink to 520 CSS pixels while its date font stays at 12px.
+  const labelScale=Math.min(1,520/w);
+  let lastLabelX=-Infinity;
+  dateTicks.forEach(([dt,lb])=>{
+    const x=X(+new Date(dt));
+    if(opt.navDisplay && (x-lastLabelX)*labelScale < 82)return;
+    lastLabelX=x;
+    svg+=`<text x="${x.toFixed(1)}" y="${h-7}" text-anchor="middle" font-size="11" fill="#7b8a98">${lb}</text>`;});
   // 区间带画在最底层(网格之上、折线之下),上沿沿hi正向走、下沿沿lo逆向回来,闭合成多边形
   bands.forEach(b=>{
     if(b.lo.length<2||b.hi.length!==b.lo.length)return;
