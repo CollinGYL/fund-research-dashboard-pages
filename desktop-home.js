@@ -586,7 +586,7 @@ function sliderYearTicks(dates) {
       const s=document.createElement('script');let done=false;
       const finish=error=>{if(done)return;done=true;clearTimeout(timer);s.remove();error?reject(error):resolve(root.FUND_BOND_MARKET_COMPARISON);};
       const timer=setTimeout(()=>finish(new Error('两期对比数据加载超时')),20000);
-      s.src='https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/bond_market_comparison.js';
+      s.src='https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/bond_market_comparison.js?v=m2-12f';
       s.onload=()=>finish(Array.isArray(root.FUND_BOND_MARKET_COMPARISON?.funds)?null:new Error('两期对比数据缺失'));
       s.onerror=()=>finish(new Error('两期对比数据加载失败'));
       document.head.append(s);
@@ -617,7 +617,9 @@ function sliderYearTicks(dates) {
     host.innerHTML=html+'</svg>';
   }
   function render(host, data) {
-    host.innerHTML=`<div class="market-panel-head"><div><h3>涨幅靠前的基金久期更长吗</h3><p class="method-note">两窗口各自按复权净值涨幅分为五组，并排比较久期。</p></div></div>
+    const method=root.FundResearch?.durationM2;
+    const m2=method?.matches(data),carry=method?.carry(data,data.date),inputs=method?.inputCarry(data,data.date);
+    host.innerHTML=`<div class="market-panel-head"><div><h3>涨幅靠前的基金久期更长吗</h3><p class="method-note">两窗口各自按复权净值涨幅分为五组，并排比较${m2?'M2 估计久期':'久期'}。</p></div></div>
       <div class="comparison-controls">
         <label>收益窗口<select data-comparison-main aria-label="主收益窗口">${options('1w')}</select></label>
         <label>对比窗口<select data-comparison-other aria-label="对比收益窗口">${options('2w')}</select></label>
@@ -628,7 +630,7 @@ function sliderYearTicks(dates) {
       </div><div data-comparison-dates class="comparison-dates"></div><div data-comparison-summaries class="comparison-summaries"></div>
       <div data-comparison-legend class="comparison-legend"></div><div data-comparison-chart class="comparison-chart-scroll"></div>
       <p class="method-note comparison-group-note">每组依次列出主／对窗口只数与收益中位数。相同涨幅不拆组，五组人数可能不等；点柱形可看该组基金。</p>
-      <details class="comparison-quality"><summary>样本与计算口径</summary><div data-comparison-quality></div><p>两个窗口独立选取可比基金、独立排序，不取强制交集。期初、期末均取相应起止日的现有估计；净值或久期端点缺失则排除，不向前补值。</p><p>${esc(data.history_scope)}；各窗口结束日为 ${esc(data.date)}。自然日口径下，月、年区间从目标日前一个交易日收盘算起，周区间回推 7 天或 14 天，遇休市向前取最近交易日。期初值为历史序列读数，历史修订采用当前缓存版本。</p><p>收益为期末复权净值／期初复权净值−1；组内久期按所选平均数或中位数汇总，秩相关使用相同有效样本。样本未按基金规模筛选。</p></details>
+      <details class="comparison-quality"><summary>样本与计算口径</summary><div data-comparison-quality></div>${carry?'<p data-duration-carry>'+esc(carry)+'</p>':''}${inputs?'<p data-duration-input-carry>'+esc(inputs)+'</p>':''}<p>两个窗口独立选取可比基金、独立排序，不取强制交集。期初、期末均取相应起止日的现有估计；净值或久期端点缺失则排除，不向前补值。</p><p>${esc(data.history_scope)}；各窗口结束日为 ${esc(data.date)}。自然日口径下，月、年区间从目标日前一个交易日收盘算起，周区间回推 7 天或 14 天，遇休市向前取最近交易日。期初值为历史序列读数，历史修订采用当前缓存版本。</p><p>收益为期末复权净值／期初复权净值−1；组内久期按所选平均数或中位数汇总，秩相关使用相同有效样本。样本未按基金规模筛选。</p></details>
       <details class="comparison-details"><summary>基金明细</summary><div class="comparison-detail-controls"><label>窗口<select data-detail-window aria-label="明细窗口"><option value="0">主窗口</option><option value="1">对比窗口</option></select></label><label>分组<select data-detail-group aria-label="明细涨幅分组">${names.map((n,i)=>`<option value="${i}">${n}</option>`).join('')}</select></label></div><div data-comparison-table></div></details>`;
     let results=[], labels=[], selectedWindows=[], page=0;
     const q=s=>host.querySelector(s), value=key=>q('[data-comparison-'+key+']').value;
@@ -840,7 +842,52 @@ function sliderYearTicks(dates) {
     for (let i = Math.ceil(min / step); i * step <= max + step * 1e-9; i++) ticks.push(Number((i * step).toPrecision(12)));
     return { min, max, ticks, step, digits };
   }
-  const api = { percent, percentDigits, displayAxis, finite, monthStart, range, weekly, uniquePeriods, quarterLag, peerWindow, shareInfo, portfolioName, representativeShare, shareSearchText, profileAvailability, securityKey, securityAliases, securityValue, normalizeHoldingPeriods, selectReportVersions, durationInfo, bondChangeCounts, predecessorInfo, assetPhase };
+  // The metadata travels with the series. Do not infer its model from the page version.
+  const durationM2 = {
+    matches(item){
+      return ['M2_12F_DynD_SNR_ConstA','m2-12f-v2'].includes(item?.durationModel ?? item?.model);
+    },
+    // Return plain text, escaped by callers rendering HTML. A historical point
+    // before the last original quote is unaffected by the current tail.
+    carry(item,end){
+      if(!durationM2.matches(item))return '';
+      const rows=Object.entries(item.durationCarry ?? item.carriedFactors ?? {})
+        .filter(([,day])=>typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&(!end||day<end));
+      if(!rows.length)return '';
+      const grouped=new Map();
+      for(const [code,day] of rows){
+        if(!grouped.has(day))grouped.set(day,[]);
+        grouped.get(day).push(code);
+      }
+      const list=Array.from(grouped,([day,codes])=>codes.join('、')+' 行情至 '+day).join('，');
+      return list+'。后续估计沿用该日收盘价，最多 10 个交易日。行情补齐后，估计可能修订。';
+    },
+    // Price and modified-duration inputs have different sources and freshness.
+    // The two CSI duration series are frozen in v2.0, even after prices resume.
+    inputCarry(item,end){
+      if(!durationM2.matches(item)||!end)return '';
+      const parts=[],days=new Map();
+      for(const [code,day] of Object.entries(item.durationInputCarry??{})){
+        if(!/^CBA\d{5}\.CS$/.test(code)||typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day)||day>=end)continue;
+        if(code==='CBA23301.CS')parts.push('中债同业存单（CBA23301.CS）沿用 '+day+' 的实测值');
+        else days.set(day,(days.get(day)||0)+1);
+      }
+      for(const [day,count] of days)parts.push(count+' 条中债指数沿用 '+day+' 的实测值');
+      if(end>'2026-10-22')parts.push('两条中证中票指数沿用 2026-10-22 的历史末值');
+      return parts.length?'指数修正久期与收盘价分开更新。'+parts.join('，')+'。':'';
+    },
+    details(item,end){
+      const inputs=durationM2.inputCarry(item,end);
+      return `<details data-duration-method><summary>${inputs?'M2 估计方法、指数久期沿用与披露核验':'M2 久期估计方法与披露核验'}</summary>
+        ${inputs?'<p class="detailscopy method-note" data-duration-input-carry>'+inputs+'</p>':''}
+        <p class="detailscopy method-note">本站按现有基金分类和代表份额，使用站内复权净值与 12 条债券财富指数估计利率敏感度，单位为年。指数涵盖国债及政策性金融债、中票、商业银行债、二级资本债和同业存单。</p>
+        <p class="detailscopy method-note">至少需要 65 个有效日收益，前 60 个用于初始化。缺失净值不补，单日涨跌幅绝对值达到 5% 的观测不参与更新。卡尔曼滤波按指数修正久期和前一日利率波动调整，降低异常收益的影响。估计权重非负，合计不超过 140%。</p>
+        <p class="detailscopy method-note">历史重建　2026 年 1 月 5 日前的 5 条利率指数久期用同期限国债指数换算，比例取自 2026 年 1 月 5 日至 10 月 16 日的重叠期。早期曲线不能视作当时可得的实时预测。非利率指数末段缺价时，最多沿用 10 个交易日的前值。</p>
+        <p class="detailscopy method-note">披露核验　半年报和年报仅用于事后对照。本站取报告期末当日或此前 4 个自然日内最近的估计，与披露的利率敏感性反推久期比较。单只基金的平均绝对误差只统计通过核验的配对，明细见该基金的资产配置页。</p>
+      </details>`;
+    },
+  };
+  const api = { durationM2, percent, percentDigits, displayAxis, finite, monthStart, range, weekly, uniquePeriods, quarterLag, peerWindow, shareInfo, portfolioName, representativeShare, shareSearchText, profileAvailability, securityKey, securityAliases, securityValue, normalizeHoldingPeriods, selectReportVersions, durationInfo, bondChangeCounts, predecessorInfo, assetPhase };
   root.FundResearch = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -891,7 +938,7 @@ function sliderYearTicks(dates) {
       const s=document.createElement('script');let done=false;
       const finish=(error)=>{if(done)return;done=true;clearTimeout(timer);s.remove();error?reject(error):resolve(root.FUND_BOND_MARKET);};
       const timer=setTimeout(()=>finish(new Error('市场概览加载超时')),20000);
-      s.src='https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/bond_market_overview.js';
+      s.src='https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/bond_market_overview.js?v=m2-12f';
       s.onload=()=>finish(Array.isArray(root.FUND_BOND_MARKET?.aggregate)?null:new Error('市场概览数据缺失'));
       s.onerror=()=>finish(new Error('市场概览加载失败'));
       document.head.append(s);
@@ -1010,7 +1057,9 @@ function sliderYearTicks(dates) {
     const history=durationHistorySeries(d),last=key=>history.series.find(s=>s.key===key)?.points.at(-1);
     const duration=last('duration'),yield10=last('yield'),spread=last('spread');
     const card=(label,point,digits,unit)=>`<div><small>${label}</small><strong>${point?fmt(point[1],digits):'—'}<em>${unit}</em></strong><span>${esc(point?.[0]||'暂无数据')}</span></div>`;
-    return `<p class="market-reading-intro">先看纯债基金对利率变化的敏感程度，再看国债利率与长短端利差，最后比较不同涨幅基金的久期。</p><div class="market-rate-facts">${card('纯债估计久期中位数',duration,3,'年')}${card('10年期国债收益率',yield10,4,'%')}${card('10年−1年期限利差',spread,2,'bp')}</div><p class="market-reading-guide">久期越长，通常对利率变化越敏感；国债收益率与债券价格通常反向变动。期限利差是长、短期国债收益率之差，100bp等于1个百分点。久期中位数使用当日有结果的基金，每个产品一票。</p>`;
+    const m2=root.FundResearch.durationM2.matches(d);
+    const carry=root.FundResearch.durationM2.carry(d,duration?.[0]);
+    return `<p class="market-reading-intro">先看纯债基金对利率变化的敏感程度，再看国债利率与长短端利差，最后比较不同涨幅基金的久期。</p><div class="market-rate-facts">${card('纯债估计久期中位数',duration,3,'年')}${card('10年期国债收益率',yield10,4,'%')}${card('10年−1年期限利差',spread,2,'bp')}</div><p class="market-reading-guide">久期越长，通常对利率变化越敏感；国债收益率与债券价格通常反向变动。期限利差是长、短期国债收益率之差，100bp等于1个百分点。${m2?'M2 估计的':''}久期中位数使用当日有结果的基金，每个产品一票。</p>${carry?'<p class="method-note" data-duration-carry>'+esc(carry)+'</p>':''}${m2?root.FundResearch.durationM2.details(d,duration?.[0]):''}`;
   }
   function render(host,d){
     const size=d.classes.reduce((a,c)=>a+c.size,0),sc=d.classes.reduce((a,c)=>a+c.size_count,0);
@@ -2524,7 +2573,11 @@ function modelOverview(){
  const durationWindow=win.bondModelWindow;
  const scope=((!equity && durationWindow ? durationWindow.period : win.bondPeriod)||'暂无')+' 报告期、期初已知净资产加权。当前目录回看，两端使用同一组基金。';
  const periods=data.disclosureEvidence?.periods || [];
- const backtest=periods.length?`<details><summary>估算与实际披露相差多少？（至 ${esc(periods.at(-1).date)}）</summary>${equity?
+ const method=window.FundResearch?.durationM2;
+ const m2=!equity&&method?.matches(data);
+ const carry=m2&&method.carry(data,durationWindow?.end);
+ // Archived bondBias fields measure the previous model only.
+ const backtest=m2?method.details(data,durationWindow?.end):periods.length?`<details><summary>估算与实际披露相差多少？（至 ${esc(periods.at(-1).date)}）</summary>${equity?
   table(['报告期','配对基金','全市场配置偏差','单只平均偏差'],periods.slice().reverse().map(v=>[esc(v.date),T(v.equityN),v.totalVariation.toFixed(2)+' 个百分点',v.fundMean.toFixed(2)+' 个百分点'])):
   table(['报告期','原报告复核只数','久期偏差','扩展字段只数','扩展字段偏差'],periods.slice().reverse().map(v=>[esc(v.date),T(v.bondN),unit(v.bondBias),T(v.extendedN),unit(v.extendedBias)]))}
   ${note(equity?'30 个已映射 A 股行业权重归一后，与半年报或年报完整持仓比较。配置偏差为各行业权重差绝对值之和的一半。市场汇总会抵消不同基金的偏差。':'偏差为模型估算减披露参照，以年计。原报告组核过双向利率敏感性；扩展组含仅有披露参考字段的基金。样本较少时，市场代表性有限。')}${note('历史核验采用当期可配对样本及同一组规模权重，可能遗漏已退出目录的基金。')}</details>`:'';
@@ -2541,8 +2594,9 @@ function modelOverview(){
    note(scope+' 模型池涵盖当前有效的主动权益基金，含因名称带“量化”“多因子”等字样而未进入收益分组的基金。价格推动按期初持仓随行业行情漂移估算，剩余变化含模型误差，无法据此确认基金买卖。')+backtest);
  }
  const periodText=durationWindow?('久期区间 '+durationWindow.start+' 至 '+durationWindow.end+(durationWindow.end!==data.end?' · 后续交易日的久期估计待补，自动更新会在数据齐备后续算。':'。')):'';
- return box('纯债基金的久期拉长还是缩短？',periodText+scope,
+ return box('纯债基金的久期拉长还是缩短？',(m2?'M2 日频估计 · ':'')+periodText+scope,
    table(['基金范围','期初久期','期末久期','变化','有效 / 候选'],bond.map(r=>[esc(r.type),unit(r.start),unit(r.end),unit(valid(r.start)&&valid(r.end)?r.end-r.start:null),T(r.n)+' / '+T(r.pool)]))+
+   (carry?`<p class="endnote" data-duration-carry>${esc(carry)}</p>`:'')+
    note('久期越长，利率变动对净值的影响通常越大。数值来自每日净值模型，缺少规模或任一端估算的基金不参与均值。')+backtest);
 }
 function methods(){
@@ -2555,7 +2609,7 @@ function draw(){
  root.querySelector('.seg').innerHTML=Object.entries({'1w':'近一周','1m':'近一月','3m':'近三月'}).map(([id,label])=>`<button data-win="${id}" aria-pressed="${id===period}">${label}</button>`).join('');
  $('#title').textContent=k==='hybrid'?'混合债基 · 选择研究类别':funds[k]+'市场概览';const catalogDate=window.FUND_DASHBOARD_CATALOG?.as_of || window.FUND_HOME_FIRST_PAGE?.as_of || window.FUND_HOME_PERFORMANCE?.as_of || data.asof;
  $('#dates .date-window').textContent=d.start+' 至 '+data.end;
- $('#dates .date-status').textContent=[catalogDate>data.end?(k==='equity'&&smReady()?'目录截至 '+catalogDate+'，仓位监测截至 '+monitor.end:'目录截至 '+catalogDate+'，概览等待同期数据'):'',k==='pure'&&d.bondModelWindow?.end<data.end?'久期至 '+d.bondModelWindow.end+'，等待因子数据':''].filter(Boolean).join(' · ');
+ $('#dates .date-status').textContent=[catalogDate>data.end?(k==='equity'&&smReady()?'目录截至 '+catalogDate+'，仓位监测截至 '+monitor.end:'目录截至 '+catalogDate+'，概览等待同期数据'):'',k==='pure'&&d.bondModelWindow?.end<data.end?'久期至 '+d.bondModelWindow.end+'，等待因子数据':'',k==='pure'&&window.FundResearch?.durationM2?.carry(data,d.bondModelWindow?.end)?'久期部分指数沿用前值':''].filter(Boolean).join(' · ');
  if(k==='hybrid'){
    $('#body').innerHTML=searchBox()+subtype()+market()+methods();
  }else{
@@ -2616,7 +2670,7 @@ function loadLookup(version) {
 function loadMarket(version) {
  if (!marketRequest || marketVersion !== version) {
   marketVersion = version;
-  const query = '?v='+encodeURIComponent(version||'');
+  const query = '?v='+encodeURIComponent(version||'')+'-m2-12f';
   const request = loadHomepageScript('https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/home_market_charts.js'+query,'分类市场行情',()=>window.FUND_HOME_MARKET_CHARTS?.lookup_version?window.FUND_HOME_MARKET_CHARTS:null,{timeout:30000,retry:false})
    .catch(()=>loadHomepageScript('https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/category_market.js'+query,'分类市场行情',()=>window.FUND_CATEGORY_MARKET));
   marketRequest = request;
@@ -5282,7 +5336,7 @@ function bindFundComparisonSelection() {
   const count = x => Number.isFinite(x)?x.toLocaleString('zh-CN'):'—';
   const rate = (x,signed=false,digits=2) => Number.isFinite(x)?(signed && x>0 ? '+' : '')+(100*x).toFixed(digits)+'%':'—';
   const status=$('[data-wb-status]'), pulse=$('#wb-pulse');
-  const source='https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/research_coverage.js';
+  const source='https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/research_coverage.js?v=m2-12f';
   const label={equity:'主动权益',pure:'纯债基金',first:'一级债基',second:'二级债基',cb:'转债基金'};
   const destination={equity:'active-equity',pure:'pure-bond',first:'hybrid-bond',second:'hybrid-bond',cb:'convertible-bond'};
   const periods={'1w':'近一周','1m':'近一月','3m':'近三月'};
@@ -5333,13 +5387,15 @@ function bindFundComparisonSelection() {
         <span>处理 ${n(item.completed)} / ${n(item.total)}</span>
         <small>${item.waiting?`已退出 ${n(item.exited)} · 最后运作期 ${n(item.final)} · `:''}仍待核 ${n(item.unresolved)}</small></div>`;
     }).join('');
+    const method=window.FundResearch?.durationM2;
+    const m2=method?.matches(d),carry=method?.carry(d,d.layers.duration?.end),inputs=method?.inputCarry(d,d.layers.duration?.end);
     const lines=[
       ['visible','列表净值','默认可见基金'],
       ['nav','全目录净值','含未在列表展示的类别'],
       ['brinson','Brinson','主动权益全研究池'],
       ['filter','卡尔曼仓位','主动权益全研究池'],
       ['holdings','个股估计','已匹配日期与模型版本'],
-      ['duration','纯债久期','纯债全研究池']
+      ['duration','纯债久期',m2?'M2 · 纯债全研究池':'纯债全研究池']
     ];
     const missing=Object.keys(d.missingFactors||{});
     const market=d.windows['1m']?.end;
@@ -5357,11 +5413,13 @@ function bindFundComparisonSelection() {
         }).join('')}
       </div>
       <div class="wb-secondary">${latest('分类市场概览',market)}${latest('基金优选共同日',d.selection)}
-      ${latest('纯债五因子归因',d.bondAttribution)}${latest('纯债因子共同日',d.factorThrough)}
+      ${latest('纯债五因子归因',d.bondAttribution)}${latest(m2?'久期指数收盘价共同日':'纯债因子共同日',d.factorThrough)}
       ${latest('持股走势行情',modules.priceAt)}${latest('基金披露画像',modules.profileAt)}</div>
       ${disclosureRows?`<details class="wb-reports"><summary>查看披露进度${reports.assets?.unresolved?' · 季度资产配置仍待核 '+count(reports.assets.unresolved):''}</summary>
         ${disclosureRows}<p>各模块的适用范围不同。已处理含经核实无持仓、无需查询等情形，不等同于实际有持仓的基金数量。</p></details>`:''}
-      ${missing.length?`<p class="wb-caution">纯债久期已算至 ${esc(d.layers.duration.end||'待核')}。${missing.map(c=>(c==='CBA26401.CS'?'二级资本债指数 ':'')+esc(c)+(d.missingFactors[c]?'（行情至 '+esc(d.missingFactors[c])+'）':'')).join('、')} 后续行情待补，自动更新将继续重试。</p>`:''}
+      ${carry?`<p class="wb-caution" data-duration-carry>纯债久期估计至 ${esc(d.layers.duration.end||'待核')}。${esc(carry)}</p>`:''}
+      ${inputs?`<details class="wb-reports" data-duration-input-carry><summary>查看指数修正久期沿用情况</summary><p>${esc(inputs)}</p></details>`:''}
+      ${missing.length?`<p class="wb-caution">纯债久期已算至 ${esc(d.layers.duration.end||'待核')}。${missing.map(c=>(['CBA15321.CS','CBA15331.CS','CBA26401.CS'].includes(c)?'二级资本债指数 ':'')+esc(c)+(d.missingFactors[c]?'（行情至 '+esc(d.missingFactors[c])+'）':'')).join('、')} 后续行情待补，自动更新将继续重试。</p>`:''}
       <p class="wb-dialog-foot">${count(d.discontinuous)} 只基金的归因历史有缺口，仅在连续区间内累计。仓位是模型估计，完整持仓以基金公告为准。此处日期指观察日，各模块发布时刻可能不同。</p>`;
   }
   function refresh(force=false) {

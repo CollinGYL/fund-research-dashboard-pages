@@ -6,7 +6,7 @@
   const count = x => Number.isFinite(x)?x.toLocaleString('zh-CN'):'—';
   const rate = (x,signed=false,digits=2) => Number.isFinite(x)?(signed && x>0 ? '+' : '')+(100*x).toFixed(digits)+'%':'—';
   const status=$('[data-wb-status]'), pulse=$('#wb-pulse');
-  const source='https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/research_coverage.js';
+  const source='https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/research_coverage.js?v=m2-12f';
   const label={equity:'主动权益',pure:'纯债基金',first:'一级债基',second:'二级债基',cb:'转债基金'};
   const destination={equity:'active-equity',pure:'pure-bond',first:'hybrid-bond',second:'hybrid-bond',cb:'convertible-bond'};
   const periods={'1w':'近一周','1m':'近一月','3m':'近三月'};
@@ -57,13 +57,15 @@
         <span>处理 ${n(item.completed)} / ${n(item.total)}</span>
         <small>${item.waiting?`已退出 ${n(item.exited)} · 最后运作期 ${n(item.final)} · `:''}仍待核 ${n(item.unresolved)}</small></div>`;
     }).join('');
+    const method=window.FundResearch?.durationM2;
+    const m2=method?.matches(d),carry=method?.carry(d,d.layers.duration?.end),inputs=method?.inputCarry(d,d.layers.duration?.end);
     const lines=[
       ['visible','列表净值','默认可见基金'],
       ['nav','全目录净值','含未在列表展示的类别'],
       ['brinson','Brinson','主动权益全研究池'],
       ['filter','卡尔曼仓位','主动权益全研究池'],
       ['holdings','个股估计','已匹配日期与模型版本'],
-      ['duration','纯债久期','纯债全研究池']
+      ['duration','纯债久期',m2?'M2 · 纯债全研究池':'纯债全研究池']
     ];
     const missing=Object.keys(d.missingFactors||{});
     const market=d.windows['1m']?.end;
@@ -81,11 +83,13 @@
         }).join('')}
       </div>
       <div class="wb-secondary">${latest('分类市场概览',market)}${latest('基金优选共同日',d.selection)}
-      ${latest('纯债五因子归因',d.bondAttribution)}${latest('纯债因子共同日',d.factorThrough)}
+      ${latest('纯债五因子归因',d.bondAttribution)}${latest(m2?'久期指数收盘价共同日':'纯债因子共同日',d.factorThrough)}
       ${latest('持股走势行情',modules.priceAt)}${latest('基金披露画像',modules.profileAt)}</div>
       ${disclosureRows?`<details class="wb-reports"><summary>查看披露进度${reports.assets?.unresolved?' · 季度资产配置仍待核 '+count(reports.assets.unresolved):''}</summary>
         ${disclosureRows}<p>各模块的适用范围不同。已处理含经核实无持仓、无需查询等情形，不等同于实际有持仓的基金数量。</p></details>`:''}
-      ${missing.length?`<p class="wb-caution">纯债久期已算至 ${esc(d.layers.duration.end||'待核')}。${missing.map(c=>(c==='CBA26401.CS'?'二级资本债指数 ':'')+esc(c)+(d.missingFactors[c]?'（行情至 '+esc(d.missingFactors[c])+'）':'')).join('、')} 后续行情待补，自动更新将继续重试。</p>`:''}
+      ${carry?`<p class="wb-caution" data-duration-carry>纯债久期估计至 ${esc(d.layers.duration.end||'待核')}。${esc(carry)}</p>`:''}
+      ${inputs?`<details class="wb-reports" data-duration-input-carry><summary>查看指数修正久期沿用情况</summary><p>${esc(inputs)}</p></details>`:''}
+      ${missing.length?`<p class="wb-caution">纯债久期已算至 ${esc(d.layers.duration.end||'待核')}。${missing.map(c=>(['CBA15321.CS','CBA15331.CS','CBA26401.CS'].includes(c)?'二级资本债指数 ':'')+esc(c)+(d.missingFactors[c]?'（行情至 '+esc(d.missingFactors[c])+'）':'')).join('、')} 后续行情待补，自动更新将继续重试。</p>`:''}
       <p class="wb-dialog-foot">${count(d.discontinuous)} 只基金的归因历史有缺口，仅在连续区间内累计。仓位是模型估计，完整持仓以基金公告为准。此处日期指观察日，各模块发布时刻可能不同。</p>`;
   }
   function refresh(force=false) {

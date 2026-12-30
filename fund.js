@@ -81,7 +81,8 @@ function loadDashboardAsset(filename, force=false) {
   if (force){dashboardAssetPromises.delete(filename);delete window[globalName];}
   if (window[globalName]) return Promise.resolve(window[globalName]);
   if (dashboardAssetPromises.has(filename)) return dashboardAssetPromises.get(filename);
-  const promise = loadDataScript(`https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/${filename}?v=${DASHBOARD_DATA_VERSION}${force?'&_refresh='+Date.now():''}`, filename, () => {
+  const version=filename==='bond_market_overview.js'?'m2-12f':DASHBOARD_DATA_VERSION;
+  const promise = loadDataScript(`https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/${filename}?v=${version}${force?'&_refresh='+Date.now():''}`, filename, () => {
     if (!window[globalName]) throw new Error(`${filename} 未生成有效内容`);
     return window[globalName];
   }).catch((error) => { dashboardAssetPromises.delete(filename); throw error; });
@@ -124,14 +125,14 @@ async function retryPureBondComparisonBenchmark() {
   window.__PB?.refreshIdxCompare?.();
 }
 
-async function loadPureBondReferenceBundle(code) {
+async function loadPureBondReferenceBundle(code, {includeArchivedDuration=true}={}) {
   const shared = [
     ["pb_shared/bond_index_lib.js", () => Boolean(window.BOND_INDEX_LIB)],
     ["pb_shared/yield_curve_lib.js", () => Boolean(window.YIELD_CURVE_LIB)],
     ["pb_shared/rank_snapshot.js", () => Boolean(window.RANK_SNAP)],
     ["pb_shared/peer_dist_2001010301000000.js", () => Boolean(window.PEER_DIST?.["2001010301000000"])],
     ["pb_shared/peer_dist_2001010302000000.js", () => Boolean(window.PEER_DIST?.["2001010302000000"])],
-    ["pb_shared/pb_durkf_missing.js", () => Boolean(window.DURKF_MISS)],
+    ...(includeArchivedDuration ? [["pb_shared/pb_durkf_missing.js", () => Boolean(window.DURKF_MISS)]] : []),
   ];
   // These assets are independent JSON assignments. Start them together while
   // preserving required reference data and optional correlation/duration data.
@@ -139,7 +140,7 @@ async function loadPureBondReferenceBundle(code) {
     ...shared.map(([path, ready]) => loadPureBondReferenceAsset(path, ready)),
     loadPureBondReferenceAsset(`pb_funds/${code}.js`, () => Boolean(window.FUND_STORE?.[code])),
     loadPureBondReferenceAsset(`pb_corr/${code}.js`, () => Boolean(window.CORR_SNAP?.[code])).catch(() => null),
-    loadPureBondReferenceAsset(`pb_durkf/${code}.js`, () => Boolean(window.DURKF_STORE?.[code])).catch(() => null),
+    ...(includeArchivedDuration ? [loadPureBondReferenceAsset(`pb_durkf/${code}.js`, () => Boolean(window.DURKF_STORE?.[code])).catch(() => null)] : []),
   ]);
   // A cached fund object alone does not prove the shared reference bundle loaded.
   pureBondReferenceReadyCodes.add(code);
@@ -3390,7 +3391,12 @@ function bindOverviewDuration(overview, fund, detail) {
       }
       const point = overviewDurationValue(model, fund.code, detail.nav?.at(-1)?.[0]);
       slot.querySelector('strong').textContent = point ? point.years + '年' : '—';
-      note.textContent = point ? point.date + ' · 日度估计' : '该净值日及以前暂无可用估计';
+      const method=FundResearch.durationM2;
+      const m2=method?.matches(model.meta);
+      const carry=point && method?.carry(model.meta,point.date);
+      const inputs=point && method?.inputCarry(model.meta,point.date);
+      note.title=[carry,inputs].filter(Boolean).join('');
+      note.textContent = point ? point.date + (m2?' · M2 估计':' · 日度估计') + (carry?' · 部分指数价格沿用前值':'') : '该净值日及以前暂无可用估计';
     } catch (error) {
       note.textContent = '日度估计加载失败 ';
       const retry = document.createElement('button');
@@ -5158,6 +5164,8 @@ function pureBondDurationPairs(kalmanDuration, disclosureHistory) {
   if (Array.isArray(kalmanDuration.core_evaluation?.points)) {
     return kalmanDuration.core_evaluation.points.filter(r=>!r.excluded_reason&&Number.isFinite(r.actual)&&Number.isFinite(r.estimate)).map(r=>({reportDate:r.report_date,estimateDate:r.estimate_date,actual:r.actual,estimate:r.estimate,error:r.estimate-r.actual}));
   }
+  // Without audited comparison rows, M2 must not score raw disclosure fields.
+  if (globalThis.FundResearch?.durationM2?.matches(kalmanDuration.meta)) return [];
   const dates = kalmanDuration.dates;
   const values = kalmanDuration.duration || [];
   return (disclosureHistory || []).map((item) => {
@@ -5251,20 +5259,21 @@ function pureBondDisclosedHistoryPanel(fund, detail, kalmanDuration) {
     ${missing?`<p class="method-note">${escapeHTML(state.target_report_date||'')}：${missing}</p>`:''}
     ${points.length>=2?renderMiniLineChart(points,[{key:'duration',label:'日频估计',color:'#0a7c78',format:'years',hoverKey:'hover_duration',skipMissingFlag:'duration_report_only'},{key:'disclosed',label:'披露久期',color:'#c17729',format:'years',points:true,snap:true}],`${fund.name}日频估计与历史披露久期`,true):'<p class="empty-copy">可用久期点不足以绘图；已有披露见下表。</p>'}
     ${latest.length?`<p class="duration-latest">${escapeHTML(latest.join(' · '))}</p>`:''}
-    <p class="method-note">黄色实心点为报告披露久期。移至点附近可同时查看披露值和模型估计；非交易日报告期使用此前最多4天内的估计并注明日期。来源及能否用于误差统计见下表。</p>
+    <p class="method-note">黄色实心点为报告披露久期。移至点附近可同时查看披露值和模型估计；本站个基使用报告期末当日或此前最多 4 个自然日内的估计并注明日期。来源及能否用于误差统计见下表。</p>
     ${rows.length?`<details><summary>全部历史披露（${rows.length}期）</summary>${renderTable(['报告期','图示披露久期','估计日','模型估计','披露来源','对照说明'],rows.reverse())}</details>`:'<p class="method-note">暂未取得可用的历史数值披露。</p>'}
   </section>`;
 }
 
 function genericPureBondKalmanDurationPanel(fund, detail, kalmanDuration) {
   const historical = pureBondDisclosedHistoryPanel(fund, detail, kalmanDuration);
+  const method = FundResearch.durationM2;
+  const m2 = method?.matches(kalmanDuration?.meta);
   if (!kalmanDuration) {
     return `<article class="subpanel"><div class="subpanel-heading"><div><h3>日频久期估计</h3><span>卡尔曼滤波 · 仅观测净值</span></div></div><p class="empty-copy">${detail?.pure_bond_duration_error ? `日频久期数据加载失败：${escapeHTML(detail.pure_bond_duration_error)}` : "该基金的日频久期分片尚未生成。"}</p>${historical}</article>`;
   }
   if (kalmanDuration.status !== "ok") {
-    return `<article class="subpanel"><div class="subpanel-heading"><div><h3>日频久期估计</h3><span>卡尔曼滤波 · 仅观测净值</span></div></div><p class="empty-copy">${escapeHTML(kalmanDuration.reason || "共同日频样本不足。")}</p>${historical}</article>`;
+    return `<article class="subpanel"><div class="subpanel-heading"><div><h3>日频久期估计</h3><span>${m2?'M2 · 12 指数动态久期':'卡尔曼滤波 · 仅观测净值'}</span></div></div><p class="empty-copy">${escapeHTML(kalmanDuration.reason || "共同日频样本不足。")}</p>${m2?method.details():''}${historical}</article>`;
   }
-  const series = downsamplePureBondDuration(kalmanDuration);
   const pairs = pureBondDurationPairs(kalmanDuration, detail?.duration_history);
   const meanAbsoluteError = pairs.length
     ? pairs.reduce((sum, item) => sum + Math.abs(item.error), 0) / pairs.length
@@ -5278,30 +5287,33 @@ function genericPureBondKalmanDurationPanel(fund, detail, kalmanDuration) {
   ]);
   const meta = kalmanDuration.meta || {};
   const bounds = kalmanDuration.duration_bounds?.at(-1);
-  const ambiguous = kalmanDuration.quality?.at(-1)?.duplicate_proxy_active === true
+  const ambiguous = !m2 && kalmanDuration.quality?.at(-1)?.duplicate_proxy_active === true
     && Array.isArray(bounds) && bounds.length === 2 && bounds.every(isFiniteValue);
   const poolNote=`<p class="method-note" data-bond-all-scope><strong>覆盖范围：</strong>全部纯债组合 · A/C等份额合并 · 无规模门槛。</p>`;
   const navEnd=detail?.nav?.at(-1)?.[0]||fund?.performance?.latest_date;
   const actualEnd=kalmanDuration.dates?.at(-1);
+  const carry=method?.carry(meta,actualEnd);
   const behind=navEnd && actualEnd && navEnd>actualEnd;
   const cutoffNote=behind?'<p class="rv-warning" data-duration-gap>本基金净值截至 '+escapeHTML(navEnd)+'。久期估计截至 '+escapeHTML(actualEnd)+'，此后估计待补齐。</p>':'';
   const identificationNote = ambiguous
     ? `<p class="simulation-warning">部分债券指数走势相同，暂时无法区分各自仓位。在其他估计不变时，久期范围为 <strong>${num(bounds[0], 2)}—${num(bounds[1], 2)} 年</strong>；这不是置信区间，单点估计不能当成真实久期。</p>` : '';
   return `<article class="subpanel chart-subpanel pure-bond-kalman-panel">
-    <div class="subpanel-heading"><div><h3>日频久期估计</h3><span>卡尔曼滤波 · 仅观测净值 · 披露用于事后核对</span></div></div>
+    <div class="subpanel-heading"><div><h3>日频久期估计</h3><span>${m2?'M2 · 12 指数动态久期':'卡尔曼滤波 · 仅观测净值'} · 披露用于事后核对</span></div></div>
     ${cutoffNote}
+    ${carry?`<p class="rv-warning" data-duration-carry>${escapeHTML(carry)}</p>`:''}
     <section class="research-metric-grid metric-six">
       ${metric("最新估计", `${num(kalmanDuration.duration.at(-1), 3)}年`, actualEnd || "—")}
       ${metric("估计起点", meta.start || "—")}
-      ${metric("参与估计的交易日数", `${Number(meta.observations || 0).toLocaleString()}日`)}
+      ${m2?metric("有效估计日数", `${kalmanDuration.duration.filter(Number.isFinite).length.toLocaleString('zh-CN')} 日`):metric("参与估计的交易日数", `${Number(meta.observations || 0).toLocaleString()}日`)}
       ${metric("可用于对照的披露期数", `${pairs.length}期`)}
-      ${metric("估计久期与披露久期的平均绝对误差", meanAbsoluteError === null ? "—" : `${num(meanAbsoluteError, 3)}年`)}
-      ${metric("模型对变动的敏感度（Q）", isFiniteValue(meta.q) ? String(meta.q) : "—")}
+      ${metric(m2?"本基金平均绝对误差":"估计久期与披露久期的平均绝对误差", meanAbsoluteError === null ? "—" : `${num(meanAbsoluteError, 3)}年`)}
+      ${m2?metric("预热样本", "60 日", "有效日收益"):metric("模型对变动的敏感度（Q）", isFiniteValue(meta.q) ? String(meta.q) : "—")}
     </section>
     ${identificationNote}${poolNote}
+    ${m2?method.details(meta,actualEnd):''}
     ${historical}
     ${recentPairs.length ? `<div class="subpanel-heading pure-bond-kalman-compare-heading"><div><h3>与披露反推久期对照</h3><span>报告期当日或之前最近交易日</span></div></div>${renderTable(["报告期", "估计日", "披露反推", "模型估计", "估计减披露"], recentPairs)}` : '<p class="method-note">当前没有落在模型区间内的有效披露久期可供对照。</p>'}
-    <p class="method-note">输入：复权净值与债券指数日收益。半年报、年报披露用于同日对照；单位：年。</p>
+    ${m2?'<p class="method-note">本基金误差按上方全部有效配对计算，表中最多列出最近 8 期。披露对照不参与模型估计。</p>':'<p class="method-note">输入：复权净值与债券指数日收益。半年报、年报披露用于同日对照；单位：年。</p>'}
   </article>`;
 }
 
@@ -5457,7 +5469,7 @@ function genericPureBondDeepResearchPanelLegacy(fund, detail, research, campisi,
   const flowRows = flows.slice(-12).reverse().map((item) => [
     escapeHTML(item.report_date), `${num(item.purchase, 2)}亿份`, `${num(item.redemption, 2)}亿份`, `${item.net >= 0 ? "+" : ""}${num(item.net, 2)}亿份`, pct(item.net_rate, 2, true),
   ]);
-  const kalmanValues = (kalmanDuration?.duration || []).map(Number).filter(Number.isFinite);
+  const kalmanValues = (kalmanDuration?.duration || []).filter(Number.isFinite);
   const latestKalman = kalmanValues.at(-1);
   const kalman20 = kalmanValues.length > 20 ? latestKalman - kalmanValues.at(-21) : null;
   const kalman60 = kalmanValues.length > 60 ? latestKalman - kalmanValues.at(-61) : null;
@@ -5515,7 +5527,7 @@ function genericPureBondDeepResearchPanelLegacy(fund, detail, research, campisi,
       ${metric("近20日久期变化", Number.isFinite(kalman20) ? `${kalman20 >= 0 ? "+" : ""}${num(kalman20, 2)}年` : "—")}
       ${metric("近60日久期变化", Number.isFinite(kalman60) ? `${kalman60 >= 0 ? "+" : ""}${num(kalman60, 2)}年` : "—")}
       ${metric("五因子R²", campisiWindow ? num(campisiWindow.r2, 3) : "—", campisiWindow ? `${campisiWindow.start}至${campisiWindow.end}` : "")}
-    </section>${campisiWindow && campisi ? `<div class="pure-bond-deep-campisi">${renderCampisiPeerPosition(campisi, campisiWindow)}</div>` : '<p class="empty-copy">五因子共同样本不足。</p>'}<p class="method-note">Kalman只使用截至当日净值和债券指数，是在线估计；Campisi是收益法因子归因。二者都不能替代逐券真实持仓或披露久期。</p></article>`;
+    </section>${campisiWindow && campisi ? `<div class="pure-bond-deep-campisi">${renderCampisiPeerPosition(campisi, campisiWindow)}</div>` : '<p class="empty-copy">五因子共同样本不足。</p>'}<p class="method-note">久期滤波依据复权净值和债券指数估计利率敏感度。历史输入可能经过重建。Campisi 使用收益法进行因子归因。二者都不能替代逐券真实持仓或披露久期。</p></article>`;
   const operationSection = `<div class="research-grid two-column-grid pure-bond-deep-grid">
       <article class="subpanel chart-subpanel"><div class="subpanel-heading"><div><h3>规模演变</h3><span>基金主体口径，不重复加总份额</span></div></div>${scaleSeries.length > 1 ? renderMiniLineChart(scaleSeries, [{ key: "scale", label: "合计规模", color: "#102c45", width: 3, format: "number" }], `${fund.name}规模演变`) : '<p class="empty-copy">规模历史不足。</p>'}<p class="method-note">纵轴单位为亿元；资产配置表中的净资产已是基金主体合计口径。</p></article>
       <article class="subpanel chart-subpanel"><div class="subpanel-heading"><div><h3>申赎压力</h3><span>季度净申购率 · 各存续份额合计</span></div></div>${renderSignedBarChart(flows, `${fund.name}季度净申购率`)}<section class="research-metric-grid metric-two">${metric("近四期净流量", `${rollingFlow >= 0 ? "+" : ""}${num(rollingFlow, 2)}亿份`)}${metric("最新净申购率", latestFlow ? pct(latestFlow.net_rate, 2, true) : "—")}</section>${flowRows.length ? renderTable(["报告期", "申购", "赎回", "净流量", "净申购率"], flowRows, "pure-bond-flow-table") : ""}<p class="method-note">只保留跨度不超过100天的季度记录；正值为净申购、负值为净赎回。份额流量不是资金流金额。</p></article>
@@ -5545,7 +5557,7 @@ function genericPureBondDeepResearchPanelLegacy(fund, detail, research, campisi,
     ${pureBondResearchGroup("04", "规模、申赎与融资", "观察负债端压力、产品规模和杠杆资金来源", "季报 / 半年报", operationSection)}
     ${pureBondResearchGroup("05", "收益来源与产品费率", "会计利润来源与份额费用分开解释", "半年报 / 年报", accountingSection)}
     ${pureBondResearchGroup("06", "管理结构与机构持有", "经理任期解释策略断点，FOF持有提供机构视角", "公告 / 季报", managerSection)}
-    <section class="data-boundary pure-bond-research-boundary"><div><p class="eyebrow">METHOD & SOURCE</p><h2>方法与数据边界</h2></div><ul><li>复权净值使用WDS历史基线，并由Choice增量覆盖层续接最新日期。</li><li>PIT同类池使用基金分类历史进入/退出区间，不用当前存续名单回看历史。</li><li>资产配置、申赎、财务报表、FOF持有、费率和经理记录来自本机WDS派生结果；付费原始表不上传网页。</li><li>日频久期Kalman只观测截至当日的净值和债券指数；披露久期只做事后对照。</li><li>经理季报文字情感在同事样板中依赖手工标签，未伪装成可自动更新模块；后续如接入会单独标注文本模型与复核状态。</li><li>本页迁移两套参考项目中可推广的方法，不复制样板基金硬编码。</li></ul></section>`;
+    <section class="data-boundary pure-bond-research-boundary"><div><p class="eyebrow">METHOD & SOURCE</p><h2>方法与数据边界</h2></div><ul><li>复权净值使用WDS历史基线，并由Choice增量覆盖层续接最新日期。</li><li>PIT同类池使用基金分类历史进入/退出区间，不用当前存续名单回看历史。</li><li>资产配置、申赎、财务报表、FOF持有、费率和经理记录来自本机WDS派生结果；付费原始表不上传网页。</li><li>日频久期根据净值和债券指数估计，历史指数久期可能经过重建。披露仅用于事后对照。</li><li>经理季报文字情感在同事样板中依赖手工标签，未伪装成可自动更新模块；后续如接入会单独标注文本模型与复核状态。</li><li>本页迁移两套参考项目中可推广的方法，不复制样板基金硬编码。</li></ul></section>`;
 }
 
 function pureBondReferenceCard(number, title, frequency, body, source, options = {}) {
@@ -5701,7 +5713,10 @@ function pureBondReferenceReportPanel(fund, detail, research, campisi, kalmanDur
   const campisiWindow = campisi?.windows?.all || campisi?.windows?.["5y"] || campisi?.windows?.["3y"] || campisi?.windows?.["1y"];
   const campisiRolling = (campisi?.rolling || []).map((row) => ({ report_date: row[0], level: row[1], slope: row[2], curve: row[3], credit: row[4], default: row[5], r2: row[6] }));
   const rbsa = pureBondRbsaDuration(nav);
-  const kalmanSeries = (kalmanDuration?.dates || []).map((date, index) => ({ report_date: date, duration: Number(kalmanDuration.duration?.[index]) })).filter((item) => Number.isFinite(item.duration));
+  const kalmanSeries = (kalmanDuration?.dates || []).map((date, index) => ({ report_date: date, duration: kalmanDuration.duration?.[index] })).filter((item) => Number.isFinite(item.duration));
+  const m2=FundResearch.durationM2?.matches(kalmanDuration?.meta);
+  const carry=FundResearch.durationM2?.carry(kalmanDuration?.meta,kalmanSeries.at(-1)?.report_date);
+  const inputs=FundResearch.durationM2?.inputCarry(kalmanDuration?.meta,kalmanSeries.at(-1)?.report_date);
   const contract = pureBondNormalizedBenchmarkSeries(nav, "CBA00203.CS");
   const feeRows = (research.share_classes || []).map((item) => [
     `<strong>${escapeHTML(item.name || item.code)}</strong><small>${escapeHTML(item.code)}</small>`,
@@ -5738,7 +5753,7 @@ function pureBondReferenceReportPanel(fund, detail, research, campisi, kalmanDur
   cards.push(pureBondReferenceCard("⑭", "因子暴露时间演变 · 本基金 vs 全市场", "60日滚动", campisiRolling.length > 1 ? `${renderMiniLineChart(campisiRolling, [{ key: "level", label: "利率水平", color: "#0a6fb0", width: 2.6, format: "number" }, { key: "credit", label: "信用利差", color: "#c20000", width: 2.3, format: "number" }, { key: "default", label: "违约利差", color: "#122844", width: 2.2, format: "number" }], `${fund.name}因子暴露时间演变`)}<p class="method-note">全市场位置见上一卡的同类百分位；滚动曲线用于观察本基金自身暴露迁移。</p>` : '<p class="empty-copy">滚动因子数据将在Campisi v3重建后展示。</p>', "Campisi 60交易日滚动回归；20交易日步长", { wide: true }));
 
   cards.push(pureBondReferenceCard("⑮", "久期时间序列（反推）", "半年报/年报", durationHistory.length > 1 ? renderMiniLineChart(durationHistory, [{ key: "duration", label: "披露持仓反推久期", color: "#122844", width: 3, format: "years" }], `${fund.name}披露久期`) : '<p class="empty-copy">披露久期历史不足。</p>', "定期报告利率敏感性测算反推；具体来源与报告期见该基金久期说明", { wide: true }));
-  cards.push(pureBondReferenceCard("⑯", "月度久期测算 · 收益率反推法（RBSA对照）", "月度 / 日频在线", `${rbsa.length > 1 ? renderMiniLineChart(rbsa, [{ key: "duration", label: "月度RBSA久期", color: "#0a6fb0", width: 2.8, format: "years" }], `${fund.name}月度RBSA久期`) : '<p class="empty-copy">RBSA需要5个中债国债期限桶，当前公共指数分片重建后展示。</p>'}${kalmanSeries.length > 1 ? renderMiniLineChart(kalmanSeries.filter((_, index) => index % 5 === 0 || index === kalmanSeries.length - 1), [{ key: "duration", label: "日频Kalman久期", color: "#c20000", width: 2.7, format: "years" }], `${fund.name}日频Kalman久期`) : '<p class="empty-copy">日频Kalman暂无结果。</p>'}<div class="pb-model-boundary"><strong>不要混用：</strong>RBSA按月用当月完整数据回看；Kalman只观测截至当日净值与债券指数，可用于在线估计，但不等于真实披露久期。高共线、低R²或披露偏差大时应降级为“不可靠”。</div>`, "本项目浏览器RBSA约束拟合 + 已验证的生产Kalman分片；原版实验另见研究目录", { wide: true }));
+  cards.push(pureBondReferenceCard("⑯", "月度久期测算 · 收益率反推法（RBSA对照）", "月度 / 日频估计", `${rbsa.length > 1 ? renderMiniLineChart(rbsa, [{ key: "duration", label: "月度RBSA久期", color: "#0a6fb0", width: 2.8, format: "years" }], `${fund.name}月度RBSA久期`) : '<p class="empty-copy">RBSA需要5个中债国债期限桶，当前公共指数分片重建后展示。</p>'}${kalmanSeries.length > 1 ? renderMiniLineChart(kalmanSeries.filter((_, index) => index % 5 === 0 || index === kalmanSeries.length - 1), [{ key: "duration", label: "日频Kalman久期", color: "#c20000", width: 2.7, format: "years" }], `${fund.name}日频Kalman久期`) : '<p class="empty-copy">日频Kalman暂无结果。</p>'}<div class="pb-model-boundary">RBSA 使用完整月份回看。${m2?'M2 依据净值、12 条债券指数及动态修正久期估计，历史曲线含事后重建。':'日频估计依据净值与债券指数。'}披露久期另列。${carry?escapeHTML(carry):''}${inputs?escapeHTML(inputs):''}</div>`, "本项目浏览器RBSA约束拟合 + 已验证的生产Kalman分片；原版实验另见研究目录", { wide: true }));
 
   cards.push(pureBondReferenceCard("⑰", "收益来源结构", "半年报/年报", renderPureBondIncomeBreakdown(income), "基金利润表；年内累计值还原为单期"));
   cards.push(pureBondReferenceCard("⑱", "回购融资 · 借了多少钱", "季报/半年报", repo.length > 1 ? `${renderMiniLineChart(repo, [{ key: "repo_to_nav", label: "回购负债/净资产", color: "#c20000", width: 2.8 }, { key: "leverage", label: "总资产/净资产", color: "#122844", width: 2.5, format: "number" }], `${fund.name}回购融资`)}<p class="method-note">回购融资与杠杆同向但并非一一对应；需结合现金、应付款和估值日判断。</p>` : '<p class="empty-copy">回购融资历史不足。</p>', "基金资产负债表 + 资产配置"));
@@ -7645,6 +7660,9 @@ function refreshPureBondReferenceData(reference, fund, detail, currentDuration) 
       meta: {
         ...(previous.meta || {}),
         model: currentDuration.meta?.model,
+        durationCarry: currentDuration.meta?.durationCarry,
+        durationInputCarry: currentDuration.meta?.durationInputCarry,
+        carriedFactors: currentDuration.meta?.carriedFactors,
         factor_variant: currentDuration.meta?.factor_variant,
         q: currentDuration.meta?.q,
         warmup: currentDuration.meta?.warmup,
@@ -7770,7 +7788,8 @@ function createPureBondTabLoader(fund, detail) {
   };
   const bundle = () => {
     if (!bundlePromise) bundlePromise = Promise.all([
-      loadPureBondReferenceBundle(fund.code), duration().catch(() => null),
+      // The production page uses the current duration shard, never the archived fit.
+      loadPureBondReferenceBundle(fund.code,{includeArchivedDuration:false}), duration().catch(() => null),
     ]).then(([reference, value]) => {
       if (!reference || !pureBondReferenceReadyCodes.has(fund.code)) throw new Error("纯债分析资料尚未准备完成");
       refreshPureBondReferenceData(reference, fund, detail, value);
@@ -8312,7 +8331,7 @@ function loadGenericBondHistory(code) {
 function loadPureBondKalmanDuration(code) {
   const read = () => { const value = window.FUND_PURE_BOND_DURATION?.[code]; return value || null; };
   if (window.FUND_PURE_BOND_DURATION?.[code]) return Promise.resolve(read());
-  return loadDataScript(`https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/pure_bond_duration/${encodeURIComponent(code)}.js?v=${DASHBOARD_DATA_VERSION}`, `${code} 日频久期`, read);
+  return loadDataScript(`https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/pure_bond_duration/${encodeURIComponent(code)}.js?v=${DASHBOARD_DATA_VERSION}-m2-12f`, `${code} 日频久期`, read);
 }
 
 function loadPureBondResearch(code) {

@@ -6,7 +6,7 @@
     <meta name="description" content="覆盖主动权益、纯债、混合债基与转债基金的分类研究看板。" />
     <meta name="robots" content="noindex,nofollow,noarchive,nosnippet,noimageindex" />
     <meta name="referrer" content="no-referrer" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UwqiNGdDGCqb9JYEtvevjsA1I8a0np17xT5s3VhkxeE=' 'sha256-bwIMC20CWwPC37ciNOPlLLxAOIRWoD2W2L9X6Ib+b/I=' 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UwqiNGdDGCqb9JYEtvevjsA1I8a0np17xT5s3VhkxeE=' 'sha256-LwFf+v8v4bdbatU2rXQYjWzoHzpwG9UcLNig80WVOSE=' 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'" />
     <title>财富产品部-基金研究系统看板</title>
     <link rel="preload" as="script" href="https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/home_first_page.js?v=first-v1">
     <meta name="fund-opening" content="https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/home_opening.js?v=1">
@@ -342,7 +342,7 @@
     const request = window.homeCoverageRequest = document.createElement('script');
     request.async = true;
     request.fetchPriority = 'low';
-    request.src = new URL('research_coverage.js', firstSource).href;
+    request.src = new URL('research_coverage.js?v=m2-12f', firstSource).href;
     request.onload = () => { request.dataset.loaded = 'yes'; request.remove(); };
     request.onerror = () => { request.dataset.loaded = 'no'; request.remove(); };
     document.head.append(request);
@@ -1222,7 +1222,7 @@ body.research-v2.desktop-home #search-result-count{padding:8px 0!important;line-
 body.research-v2.desktop-home #top #wb-pulse{margin-bottom:11px!important}}
 </style>
     
-    <script src="desktop-home.js?v=1e1e7e85d509" defer></script>
+    <script src="desktop-home.js?v=55708b3da10d" defer></script>
     
     
     

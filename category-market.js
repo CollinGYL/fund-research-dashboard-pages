@@ -810,7 +810,11 @@ function modelOverview(){
  const durationWindow=win.bondModelWindow;
  const scope=((!equity && durationWindow ? durationWindow.period : win.bondPeriod)||'暂无')+' 报告期、期初已知净资产加权。当前目录回看，两端使用同一组基金。';
  const periods=data.disclosureEvidence?.periods || [];
- const backtest=periods.length?`<details><summary>估算与实际披露相差多少？（至 ${esc(periods.at(-1).date)}）</summary>${equity?
+ const method=window.FundResearch?.durationM2;
+ const m2=!equity&&method?.matches(data);
+ const carry=m2&&method.carry(data,durationWindow?.end);
+ // Archived bondBias fields measure the previous model only.
+ const backtest=m2?method.details(data,durationWindow?.end):periods.length?`<details><summary>估算与实际披露相差多少？（至 ${esc(periods.at(-1).date)}）</summary>${equity?
   table(['报告期','配对基金','全市场配置偏差','单只平均偏差'],periods.slice().reverse().map(v=>[esc(v.date),T(v.equityN),v.totalVariation.toFixed(2)+' 个百分点',v.fundMean.toFixed(2)+' 个百分点'])):
   table(['报告期','原报告复核只数','久期偏差','扩展字段只数','扩展字段偏差'],periods.slice().reverse().map(v=>[esc(v.date),T(v.bondN),unit(v.bondBias),T(v.extendedN),unit(v.extendedBias)]))}
   ${note(equity?'30 个已映射 A 股行业权重归一后，与半年报或年报完整持仓比较。配置偏差为各行业权重差绝对值之和的一半。市场汇总会抵消不同基金的偏差。':'偏差为模型估算减披露参照，以年计。原报告组核过双向利率敏感性；扩展组含仅有披露参考字段的基金。样本较少时，市场代表性有限。')}${note('历史核验采用当期可配对样本及同一组规模权重，可能遗漏已退出目录的基金。')}</details>`:'';
@@ -827,8 +831,9 @@ function modelOverview(){
    note(scope+' 模型池涵盖当前有效的主动权益基金，含因名称带“量化”“多因子”等字样而未进入收益分组的基金。价格推动按期初持仓随行业行情漂移估算，剩余变化含模型误差，无法据此确认基金买卖。')+backtest);
  }
  const periodText=durationWindow?('久期区间 '+durationWindow.start+' 至 '+durationWindow.end+(durationWindow.end!==data.end?' · 后续交易日的久期估计待补，自动更新会在数据齐备后续算。':'。')):'';
- return box('纯债基金的久期拉长还是缩短？',periodText+scope,
+ return box('纯债基金的久期拉长还是缩短？',(m2?'M2 日频估计 · ':'')+periodText+scope,
    table(['基金范围','期初久期','期末久期','变化','有效 / 候选'],bond.map(r=>[esc(r.type),unit(r.start),unit(r.end),unit(valid(r.start)&&valid(r.end)?r.end-r.start:null),T(r.n)+' / '+T(r.pool)]))+
+   (carry?`<p class="endnote" data-duration-carry>${esc(carry)}</p>`:'')+
    note('久期越长，利率变动对净值的影响通常越大。数值来自每日净值模型，缺少规模或任一端估算的基金不参与均值。')+backtest);
 }
 function methods(){
@@ -841,7 +846,7 @@ function draw(){
  root.querySelector('.seg').innerHTML=Object.entries({'1w':'近一周','1m':'近一月','3m':'近三月'}).map(([id,label])=>`<button data-win="${id}" aria-pressed="${id===period}">${label}</button>`).join('');
  $('#title').textContent=k==='hybrid'?'混合债基 · 选择研究类别':funds[k]+'市场概览';const catalogDate=window.FUND_DASHBOARD_CATALOG?.as_of || window.FUND_HOME_FIRST_PAGE?.as_of || window.FUND_HOME_PERFORMANCE?.as_of || data.asof;
  $('#dates .date-window').textContent=d.start+' 至 '+data.end;
- $('#dates .date-status').textContent=[catalogDate>data.end?(k==='equity'&&smReady()?'目录截至 '+catalogDate+'，仓位监测截至 '+monitor.end:'目录截至 '+catalogDate+'，概览等待同期数据'):'',k==='pure'&&d.bondModelWindow?.end<data.end?'久期至 '+d.bondModelWindow.end+'，等待因子数据':''].filter(Boolean).join(' · ');
+ $('#dates .date-status').textContent=[catalogDate>data.end?(k==='equity'&&smReady()?'目录截至 '+catalogDate+'，仓位监测截至 '+monitor.end:'目录截至 '+catalogDate+'，概览等待同期数据'):'',k==='pure'&&d.bondModelWindow?.end<data.end?'久期至 '+d.bondModelWindow.end+'，等待因子数据':'',k==='pure'&&window.FundResearch?.durationM2?.carry(data,d.bondModelWindow?.end)?'久期部分指数沿用前值':''].filter(Boolean).join(' · ');
  if(k==='hybrid'){
    $('#body').innerHTML=searchBox()+subtype()+market()+methods();
  }else{
@@ -902,7 +907,7 @@ function loadLookup(version) {
 function loadMarket(version) {
  if (!marketRequest || marketVersion !== version) {
   marketVersion = version;
-  const query = '?v='+encodeURIComponent(version||'');
+  const query = '?v='+encodeURIComponent(version||'')+'-m2-12f';
   const request = loadHomepageScript('https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/home_market_charts.js'+query,'分类市场行情',()=>window.FUND_HOME_MARKET_CHARTS?.lookup_version?window.FUND_HOME_MARKET_CHARTS:null,{timeout:30000,retry:false})
    .catch(()=>loadHomepageScript('https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/category_market.js'+query,'分类市场行情',()=>window.FUND_CATEGORY_MARKET));
   marketRequest = request;

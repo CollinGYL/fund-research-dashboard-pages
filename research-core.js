@@ -161,7 +161,52 @@
     for (let i = Math.ceil(min / step); i * step <= max + step * 1e-9; i++) ticks.push(Number((i * step).toPrecision(12)));
     return { min, max, ticks, step, digits };
   }
-  const api = { percent, percentDigits, displayAxis, finite, monthStart, range, weekly, uniquePeriods, quarterLag, peerWindow, shareInfo, portfolioName, representativeShare, shareSearchText, profileAvailability, securityKey, securityAliases, securityValue, normalizeHoldingPeriods, selectReportVersions, durationInfo, bondChangeCounts, predecessorInfo, assetPhase };
+  // The metadata travels with the series. Do not infer its model from the page version.
+  const durationM2 = {
+    matches(item){
+      return ['M2_12F_DynD_SNR_ConstA','m2-12f-v2'].includes(item?.durationModel ?? item?.model);
+    },
+    // Return plain text, escaped by callers rendering HTML. A historical point
+    // before the last original quote is unaffected by the current tail.
+    carry(item,end){
+      if(!durationM2.matches(item))return '';
+      const rows=Object.entries(item.durationCarry ?? item.carriedFactors ?? {})
+        .filter(([,day])=>typeof day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(day)&&(!end||day<end));
+      if(!rows.length)return '';
+      const grouped=new Map();
+      for(const [code,day] of rows){
+        if(!grouped.has(day))grouped.set(day,[]);
+        grouped.get(day).push(code);
+      }
+      const list=Array.from(grouped,([day,codes])=>codes.join('、')+' 行情至 '+day).join('，');
+      return list+'。后续估计沿用该日收盘价，最多 10 个交易日。行情补齐后，估计可能修订。';
+    },
+    // Price and modified-duration inputs have different sources and freshness.
+    // The two CSI duration series are frozen in v2.0, even after prices resume.
+    inputCarry(item,end){
+      if(!durationM2.matches(item)||!end)return '';
+      const parts=[],days=new Map();
+      for(const [code,day] of Object.entries(item.durationInputCarry??{})){
+        if(!/^CBA\d{5}\.CS$/.test(code)||typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day)||day>=end)continue;
+        if(code==='CBA23301.CS')parts.push('中债同业存单（CBA23301.CS）沿用 '+day+' 的实测值');
+        else days.set(day,(days.get(day)||0)+1);
+      }
+      for(const [day,count] of days)parts.push(count+' 条中债指数沿用 '+day+' 的实测值');
+      if(end>'2026-10-22')parts.push('两条中证中票指数沿用 2026-10-22 的历史末值');
+      return parts.length?'指数修正久期与收盘价分开更新。'+parts.join('，')+'。':'';
+    },
+    details(item,end){
+      const inputs=durationM2.inputCarry(item,end);
+      return `<details data-duration-method><summary>${inputs?'M2 估计方法、指数久期沿用与披露核验':'M2 久期估计方法与披露核验'}</summary>
+        ${inputs?'<p class="detailscopy method-note" data-duration-input-carry>'+inputs+'</p>':''}
+        <p class="detailscopy method-note">本站按现有基金分类和代表份额，使用站内复权净值与 12 条债券财富指数估计利率敏感度，单位为年。指数涵盖国债及政策性金融债、中票、商业银行债、二级资本债和同业存单。</p>
+        <p class="detailscopy method-note">至少需要 65 个有效日收益，前 60 个用于初始化。缺失净值不补，单日涨跌幅绝对值达到 5% 的观测不参与更新。卡尔曼滤波按指数修正久期和前一日利率波动调整，降低异常收益的影响。估计权重非负，合计不超过 140%。</p>
+        <p class="detailscopy method-note">历史重建　2026 年 1 月 5 日前的 5 条利率指数久期用同期限国债指数换算，比例取自 2026 年 1 月 5 日至 10 月 16 日的重叠期。早期曲线不能视作当时可得的实时预测。非利率指数末段缺价时，最多沿用 10 个交易日的前值。</p>
+        <p class="detailscopy method-note">披露核验　半年报和年报仅用于事后对照。本站取报告期末当日或此前 4 个自然日内最近的估计，与披露的利率敏感性反推久期比较。单只基金的平均绝对误差只统计通过核验的配对，明细见该基金的资产配置页。</p>
+      </details>`;
+    },
+  };
+  const api = { durationM2, percent, percentDigits, displayAxis, finite, monthStart, range, weekly, uniquePeriods, quarterLag, peerWindow, shareInfo, portfolioName, representativeShare, shareSearchText, profileAvailability, securityKey, securityAliases, securityValue, normalizeHoldingPeriods, selectReportVersions, durationInfo, bondChangeCounts, predecessorInfo, assetPhase };
   root.FundResearch = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -212,7 +257,7 @@
       const s=document.createElement('script');let done=false;
       const finish=(error)=>{if(done)return;done=true;clearTimeout(timer);s.remove();error?reject(error):resolve(root.FUND_BOND_MARKET);};
       const timer=setTimeout(()=>finish(new Error('市场概览加载超时')),20000);
-      s.src='https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/bond_market_overview.js';
+      s.src='https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/bond_market_overview.js?v=m2-12f';
       s.onload=()=>finish(Array.isArray(root.FUND_BOND_MARKET?.aggregate)?null:new Error('市场概览数据缺失'));
       s.onerror=()=>finish(new Error('市场概览加载失败'));
       document.head.append(s);
@@ -331,7 +376,9 @@
     const history=durationHistorySeries(d),last=key=>history.series.find(s=>s.key===key)?.points.at(-1);
     const duration=last('duration'),yield10=last('yield'),spread=last('spread');
     const card=(label,point,digits,unit)=>`<div><small>${label}</small><strong>${point?fmt(point[1],digits):'—'}<em>${unit}</em></strong><span>${esc(point?.[0]||'暂无数据')}</span></div>`;
-    return `<p class="market-reading-intro">先看纯债基金对利率变化的敏感程度，再看国债利率与长短端利差，最后比较不同涨幅基金的久期。</p><div class="market-rate-facts">${card('纯债估计久期中位数',duration,3,'年')}${card('10年期国债收益率',yield10,4,'%')}${card('10年−1年期限利差',spread,2,'bp')}</div><p class="market-reading-guide">久期越长，通常对利率变化越敏感；国债收益率与债券价格通常反向变动。期限利差是长、短期国债收益率之差，100bp等于1个百分点。久期中位数使用当日有结果的基金，每个产品一票。</p>`;
+    const m2=root.FundResearch.durationM2.matches(d);
+    const carry=root.FundResearch.durationM2.carry(d,duration?.[0]);
+    return `<p class="market-reading-intro">先看纯债基金对利率变化的敏感程度，再看国债利率与长短端利差，最后比较不同涨幅基金的久期。</p><div class="market-rate-facts">${card('纯债估计久期中位数',duration,3,'年')}${card('10年期国债收益率',yield10,4,'%')}${card('10年−1年期限利差',spread,2,'bp')}</div><p class="market-reading-guide">久期越长，通常对利率变化越敏感；国债收益率与债券价格通常反向变动。期限利差是长、短期国债收益率之差，100bp等于1个百分点。${m2?'M2 估计的':''}久期中位数使用当日有结果的基金，每个产品一票。</p>${carry?'<p class="method-note" data-duration-carry>'+esc(carry)+'</p>':''}${m2?root.FundResearch.durationM2.details(d,duration?.[0]):''}`;
   }
   function render(host,d){
     const size=d.classes.reduce((a,c)=>a+c.size,0),sc=d.classes.reduce((a,c)=>a+c.size_count,0);

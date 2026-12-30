@@ -744,7 +744,7 @@ function renderHead(d){
       <div><span>近1年收益</span><strong class="${y1.cum>=0?'pos':'neg'}">${P(y1.cum)}</strong></div>
       <div><span>成立以来最大回撤</span><strong class="neg">${P(since.mdd,2,{preserveSmall:true})}</strong></div>
       <div><span>最新杠杆</span><strong>${styleLast.lev!=null?NN(styleLast.lev,2)+"x":"—"}</strong>${styleLast.dt?`<small>${esc(styleLast.dt)} 季报</small>`:""}</div>
-      <div><span>最新久期</span><strong>${durLast.dur!=null?NN(durLast.dur,2)+"y":"—"}</strong>${durLast.dt?`<small>${esc(durLast.dt)}</small>`:""}</div>
+      <div><span>披露反推久期</span><strong>${durLast.dur!=null?NN(durLast.dur,2)+"y":"—"}</strong>${durLast.dt?`<small>${esc(durLast.dt)}</small>`:""}</div>
       <div><span>券种占净值(国/金/企)</span><strong style="font-size:16px">${styleLast.gov!=null?`${NN(styleLast.gov,0)}%/${NN(styleLast.fin,0)}%/${NN(styleLast.corp,0)}%`:"—"}</strong>${styleLast.dt?`<small>${esc(styleLast.dt)} 季报</small>`:""}</div>
     </div>
   </section>`;
@@ -818,11 +818,8 @@ function ensureCorrShard(code,cb){
     const value=window.CORR_SNAP?.[code];return value&&value.windows&&typeof value.windows==="object"?value:null;
   },(value,error)=>cb(!!value,error));
 }
-/* ===== 久期日频拟合（卡尔曼）=====
-   数据源：纯债基金-久期高频拟合-卡尔曼-仅观测净值/10_全市场全量池_无筛除/
-   口径与该文件夹的卡尔曼页一致（Q=3e-4、只用日频净值一条观测通道、120交易日预热），
-   唯一差别是样本池不做任何类型筛除（摊余成本/持转债/定开封闭/规模门槛全部不剔），
-   因为这个模块要覆盖选择器里的每一只纯债基金。分片按 corr 的路径B约定,一只一文件。 */
+/* Legacy reference renderer. Production duration comes from the versioned
+   pure_bond_duration shard. Keep older reference assets explicitly labelled. */
 function durKFData(code){
   const value=window.DURKF_STORE?.[code];
   return value&&Array.isArray(value.dates)&&Array.isArray(value.dur)&&value.dates.length===value.dur.length&&value.meta?value:null;
@@ -831,7 +828,7 @@ function ensureDurKF(code,cb){
   if(!window.DURKF_STORE?.[code]&&window.DURKF_MISS?.[code]){cb(false,null);return;}
   loadPBShard("durkf",code,"https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/pb_durkf/"+code+".js",()=>durKFData(code),(value,error)=>cb(!!value,error));
 }
-/* 披露对照只允许同日或最多早四个自然日，与后端评分一致。 */
+/* 优先读取经核验的配对。最多回查四个自然日。 */
 function durKFPair(K){
   if(Array.isArray(K.core_evaluation?.points))return K.core_evaluation.points.filter(r=>!r.excluded_reason&&Number.isFinite(r.actual)&&Number.isFinite(r.estimate)).map(r=>({dt:r.report_date,real:r.actual,est:r.estimate,estimate_date:r.estimate_date,gap_days:Math.round((Date.parse(r.report_date)-Date.parse(r.estimate_date))/86400000)}));
   const idx=new Map();K.dates.forEach((d,i)=>idx.set(d,i));
@@ -877,8 +874,10 @@ function durKFBlock(d){
   const bound=K.duration_bounds?.at(-1),quality=K.quality?.at(-1);
   const ambiguous=quality?.duplicate_proxy_active&&Array.isArray(bound)&&bound.length===2&&bound.every(Number.isFinite);
   const warning=ambiguous?`<p class="method-note" data-duration-identification>两条债券代理近期收益相同，无法仅靠净值区分。保持其他估计不变时，最新久期可能落在 <strong>${NN(bound[0],2)}—${NN(bound[1],2)} 年</strong>；这是条件范围，不是置信区间，单点估计不能当成真实久期。</p>`:"";
-  const rows=[`<div class="fg-row"><b>模型估计</b><span>用净值和债券指数估计久期；先对齐共同起止日，再平滑三个有效收益区间，预热120个观察。</span></div>`,
-    `<div class="fg-row"><b>披露对照</b><span>由半年报或年报利率敏感性反推，仅作事后对照；估计日期最多早四个自然日。</span></div>`];
+  const method=window.FundResearch?.durationM2;
+  const m2=method?.matches(K.meta),carry=method?.carry(K.meta,K.dates.at(-1)),inputs=method?.inputCarry(K.meta,K.dates.at(-1));
+  const rows=[`<div class="fg-row"><b>模型估计</b><span>${m2?'M2 按复权净值、12 条债券财富指数及动态修正久期估计。历史曲线含事后重建。':'历史版卡尔曼净值估计，非当前 M2 结果。'}${carry?esc(carry):''}${inputs?esc(inputs):''}</span></div>`,
+    `<div class="fg-row"><b>披露对照</b><span>由半年报或年报利率敏感性反推，仅作事后对照。估计日期最多早 4 个自然日。</span></div>`];
 
   rows.push(`<div class="fg-row" data-bond-all-scope><b>覆盖范围</b><span>全部纯债组合，A/C等份额共用结果；不按规模、开放方式等筛选。保留有效净值样本及披露对照的日期、数值检查。</span></div>`);
   return warning+chart+grid+`<div class="factor-glossary" style="margin-top:14px">${rows.join("")}</div>`;
