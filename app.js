@@ -107,7 +107,7 @@ window.EquityIndustryTabs = (() => {
     return ()=>pending||(pending=loadHomepageScript(src+(attempt++?'&_retry='+Date.now():''),label,read,{timeout:30000,retry:false})
       .catch(error=>{pending=null;throw error}));
   };
-  const moduleReady=lazy('industry-allocation.js?v=8c6acf27250b','行业全景组件',
+  const moduleReady=lazy('industry-allocation.js?v=8d9f54fbc1f7','行业全景组件',
     ()=>typeof window.IndustryAllocation?.mount==='function'&&window.IndustryAllocation);
   const dataReady=lazy('https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/industry-allocation-data.js?v='+new Date().toISOString().replace(/\D/g,'').slice(0,12),'行业配置数据',
     ()=>{

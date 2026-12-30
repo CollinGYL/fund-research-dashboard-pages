@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-30T13:21:02+08:00",
+  "generatedAt": "2026-12-30T15:43:53+08:00",
   "source": "dist/web_release/frontend",
   "dataOrigin": "https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com",
   "frontendFiles": {
     "app.js": {
       "size": 146933,
-      "sha256": "59ffc0f1c47bd2821d4b1237a1f518ed8aa55b1dc613527206232eb5b3c47f0a"
+      "sha256": "32d043662f336271823b9a4c40ffde0e14d93fd8e5d5203bba752ce378547900"
     },
     "bond-cb-fusion.css": {
       "size": 3819,
@@ -126,7 +126,7 @@
     },
     "desktop-home.js": {
       "size": 434882,
-      "sha256": "b0188a134b1d33f5965fe2120ea8d39e13ca584ec9117cd158162008c93ae3f7"
+      "sha256": "1e1e7e85d509480e535191eb7fe357b3cf51e63434309c1b6c7b6ed262eab9e9"
     },
     "desktop-nav.js": {
       "size": 11139,
@@ -150,7 +150,7 @@
     },
     "index.html": {
       "size": 113718,
-      "sha256": "4c5662d1e872e7d195b5d7cfa7e3a250c1941179d6538a3ec72a2729f77478bd"
+      "sha256": "18c05b7be0d01572066bdcab3bfee9308e17e0fbaa55f3447a6504f3ded5aa85"
     },
     "industry-bars.js": {
       "size": 7632,
@@ -217,8 +217,8 @@
       "sha256": "7dc74b8a69b5c5b48afb84467d752e493790ebe3f5881a11fbf5a7a21c9ec297"
     },
     "industry-allocation.js": {
-      "size": 44296,
-      "sha256": "8c6acf27250bf5b31f3fd967b63ef443895f2140ed5dc150a6d6ea111295555f"
+      "size": 45840,
+      "sha256": "8d9f54fbc1f7c3555f4c78daae3c8dafaa038a0125f92dcf5aaa7707f9d8546b"
     },
     "bond-advanced-pack.js": {
       "size": 29592,
