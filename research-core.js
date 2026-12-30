@@ -98,8 +98,10 @@
     });
   };
   const durationInfo = fund => {
-    const d=fund?.duration || {},verified=d.verified===true;
-    return {value:finite(d.value)?Number(d.value):null,report_date:d.report_date || null,source:d.source || null,verified,verification:verified?'已核净资产分母 · 原报告利率敏感性':'现有披露字段 · 分母待逐只核验',comparable:verified};
+    const d=fund?.duration || {};
+    const fromChoice=d.source==='choice_sensitivity_net_assets';
+    const verified=d.verified===true||fromChoice||d.source==='verified_report_net_assets';
+    return {value:finite(d.value)?Number(d.value):null,report_date:d.report_date || null,source:d.source || null,verified,verification:fromChoice?'Choice 双向敏感性 · 基金净资产反推':verified?'已核净资产分母 · 原报告利率敏感性':'现有披露字段 · 分母待逐只核验',comparable:verified};
   };
   const bondChangeCounts = period => {
     const comparable=period?.comparison_status==='comparable';
@@ -182,17 +184,21 @@
       return list+'。后续估计沿用该日收盘价，最多 10 个交易日。行情补齐后，估计可能修订。';
     },
     // Price and modified-duration inputs have different sources and freshness.
-    // The two CSI duration series are frozen in v2.0, even after prices resume.
+    // Earlier snapshots froze the CSI legs before the incremental feed was connected.
     inputCarry(item,end){
       if(!durationM2.matches(item)||!end)return '';
       const parts=[],days=new Map();
       for(const [code,day] of Object.entries(item.durationInputCarry??{})){
-        if(!/^CBA\d{5}\.CS$/.test(code)||typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day)||day>=end)continue;
+        if(typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day)||day>=end)continue;
+        if(/^9308(?:29|30)\.CSI$/.test(code)){
+          parts.push('中证中票（'+code+'）沿用 '+day+' 的实测值');
+          continue;
+        }
+        if(!/^CBA\d{5}\.CS$/.test(code))continue;
         if(code==='CBA23301.CS')parts.push('中债同业存单（CBA23301.CS）沿用 '+day+' 的实测值');
         else days.set(day,(days.get(day)||0)+1);
       }
       for(const [day,count] of days)parts.push(count+' 条中债指数沿用 '+day+' 的实测值');
-      if(end>'2026-10-22')parts.push('两条中证中票指数沿用 2026-10-22 的历史末值');
       return parts.length?'指数修正久期与收盘价分开更新。'+parts.join('，')+'。':'';
     },
     details(item,end){

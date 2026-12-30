@@ -5242,13 +5242,13 @@ function pureBondDisclosedHistoryPanel(fund, detail, kalmanDuration) {
     else item.duration_report_only=true;
     if(estimate){item.hover_duration=estimate.value;item.hover_note=estimate.gap?`模型估计日：${estimate.date}（报告期末前${estimate.gap}天）`:'';}
     series.set(r.date,item);
-    const source=r.source==='verified_report_net_assets'?'原报告核验':r.source==='choice_fpdurationbyir'?'Choice利率敏感性字段':'已有报告敏感性历史';
-    const reason=matched?'可用于披露对照':kalmanDuration?.status!=='ok'?'暂无有效日频估计':r.date<(kalmanDuration.dates?.[0]||'')?'报告期早于模型估计起点':(reasons[check?.excluded_reason]||'仅展示历史披露，尚不满足严格对照条件');
+    const source=r.source==='choice_sensitivity_net_assets'?'Choice 双向金额与同期净资产':r.source==='verified_report_net_assets'?'原报告核验':r.source==='choice_fpdurationbyir'?'Choice利率敏感性字段':'已有报告敏感性历史';
+    const reason=matched?'双向金额已核对，计入误差':check?.excluded_reason==='missing_same_period_signed_sensitivity'?'无有效的同期双向金额，仅展示来源值':kalmanDuration?.status!=='ok'?'暂无有效日频估计':r.date<(kalmanDuration.dates?.[0]||'')?'报告期早于模型估计起点':(reasons[check?.excluded_reason]||'仅展示历史披露，尚不满足严格对照条件');
     const original = matched && Math.abs(Number(r.duration)-item.disclosed)>.00005
       ? ' · 原字段 '+num(r.duration,4)+'年' : '';
     return [escapeHTML(r.date),num(item.disclosed,4)+'年',
       estimate?escapeHTML(estimate.date):'—',estimate?num(estimate.value,4)+'年':'—',
-      escapeHTML(matched?'同报告期双向利率敏感性核验'+original:source),escapeHTML(reason)];
+      escapeHTML(matched?(r.source==='choice_sensitivity_net_assets'||r.source==='verified_report_net_assets'?source:'同报告期双向利率敏感性核验')+original:source),escapeHTML(reason)];
   });
   const state=detail?.fund?.duration_disclosure||fund.duration_disclosure||{};
   const missing=state.status==='report_without_numeric_sensitivity'?'已核对报告，本期未给出可计算的数值敏感性，不记为0。':state.status==='invalid_numeric_value'?'本期来源数值异常（超出0—30年检查范围），未用于图表，等待核查。':state.status==='source_value_missing'?'本期利率敏感性久期尚未取得；保留历史值，后续自动补查。':'';
@@ -5259,7 +5259,7 @@ function pureBondDisclosedHistoryPanel(fund, detail, kalmanDuration) {
     ${missing?`<p class="method-note">${escapeHTML(state.target_report_date||'')}：${missing}</p>`:''}
     ${points.length>=2?renderMiniLineChart(points,[{key:'duration',label:'日频估计',color:'#0a7c78',format:'years',hoverKey:'hover_duration',skipMissingFlag:'duration_report_only'},{key:'disclosed',label:'披露久期',color:'#c17729',format:'years',points:true,snap:true}],`${fund.name}日频估计与历史披露久期`,true):'<p class="empty-copy">可用久期点不足以绘图；已有披露见下表。</p>'}
     ${latest.length?`<p class="duration-latest">${escapeHTML(latest.join(' · '))}</p>`:''}
-    <p class="method-note">黄色实心点为报告披露久期。移至点附近可同时查看披露值和模型估计；本站个基使用报告期末当日或此前最多 4 个自然日内的估计并注明日期。来源及能否用于误差统计见下表。</p>
+    <p class="method-note">黄色实心点为报告披露久期。移至点附近可同时查看披露值和模型估计；本站个基使用报告期末当日或此前最多 4 个自然日内的估计并注明日期。以本期升降息影响金额和全基金净资产反推久期。仅有来源字段、不符合双向核验条件的记录不计入误差。</p>
     ${rows.length?`<details><summary>全部历史披露（${rows.length}期）</summary>${renderTable(['报告期','图示披露久期','估计日','模型估计','披露来源','对照说明'],rows.reverse())}</details>`:'<p class="method-note">暂未取得可用的历史数值披露。</p>'}
   </section>`;
 }

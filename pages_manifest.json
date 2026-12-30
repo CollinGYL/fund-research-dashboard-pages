@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-30T16:20:24+08:00",
+  "generatedAt": "2026-12-30T17:33:44+08:00",
   "source": "dist/web_release/frontend",
   "dataOrigin": "https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com",
   "frontendFiles": {
@@ -102,7 +102,7 @@
     },
     "compare.html": {
       "size": 9878,
-      "sha256": "337035ef08a6b6178ecdc508e4b8fc53bb26f129f67be2ef8445aa6e0192774c"
+      "sha256": "b86371154ac7d31a8329451afabed252d6f8e75682b78964c244b9ddd9cbe1ef"
     },
     "compare.js": {
       "size": 23763,
@@ -125,8 +125,8 @@
       "sha256": "bb639e6c3a8aed53ae30fd3112e6063685c4e51c9cd93c5e95b5e10a208c3775"
     },
     "desktop-home.js": {
-      "size": 440257,
-      "sha256": "55708b3da10d5478588a0bd78b8dd1f90751f21217a7d80d2f7deddf8522c600"
+      "size": 440530,
+      "sha256": "988c856ef80371713038d706babb76a498280d30e09f2d023b0aa4021f14f6e1"
     },
     "desktop-nav.js": {
       "size": 11139,
@@ -142,15 +142,15 @@
     },
     "fund.html": {
       "size": 6876,
-      "sha256": "b9263243bfb4372e3a13957e31669fab9cb6d60ca26b1d4b27ceae2d921819d2"
+      "sha256": "4bdec67f2747a93098453baf95ca92b57d4c5562ddc8873e9a706ca12c876001"
     },
     "fund.js": {
-      "size": 721160,
-      "sha256": "05fbc4bb7cf8f38f7b4ce03ac231ec0731cc8195f45f510f162780ddf42413f0"
+      "size": 721567,
+      "sha256": "0e69103a432929043e435473e440e891824558d8319fb5d733036c347d1cea35"
     },
     "index.html": {
       "size": 113727,
-      "sha256": "a99153caeb0ff04cf7f72cf09cb7c4036a73071c3f4462c6b9f1a24fd32786cb"
+      "sha256": "c526d7fae360ae86867db9f1419504ddac5de4e1676f9d64f6d5b7f50c56e977"
     },
     "industry-bars.js": {
       "size": 7632,
@@ -173,8 +173,8 @@
       "sha256": "4159e42871a519c59608ebeae9d6b455f465428009db0e4cbf4b57f2688afc15"
     },
     "research-core.js": {
-      "size": 41991,
-      "sha256": "e69815e9bc27336169c21fba918c7debfb3141bbf6eeb9f854bf334a91e1f9e6"
+      "size": 42264,
+      "sha256": "b0e392d82812a073a696fa67cad150d211ef8d1ee13280ee1a2c34763665f320"
     },
     "review-core.js": {
       "size": 13037,
