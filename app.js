@@ -91,6 +91,116 @@ let researchSummaryPromise = null;
 let researchSummaryError = null;
 let listRenderRequest = 0;
 const initialListQuery = new URLSearchParams(window.location.search);
+
+// Only the active-equity page has a second market tab. Its assets are fetched on first use.
+window.EquityIndustryTabs = (() => {
+  const section=document.getElementById('home-market-research');
+  const tabs=document.getElementById('equity-market-switch');
+  const market=document.getElementById('category-market-content');
+  const view=document.getElementById('industry-allocation-view');
+  if(!tabs||!section||!market||!view)return null;
+  const buttons=[...tabs.querySelectorAll('button')];
+  let selected=initialListQuery.get('category')==='active-equity'&&initialListQuery.get('view')==='industries';
+  if(selected)initialListQuery.set('view',initialListQuery.get('fundView')||'performance');
+  const lazy=(src,label,read)=>{
+    let pending,attempt=0;
+    return ()=>pending||(pending=loadHomepageScript(src+(attempt++?'&_retry='+Date.now():''),label,read,{timeout:30000,retry:false})
+      .catch(error=>{pending=null;throw error}));
+  };
+  const moduleReady=lazy('industry-allocation.js?v=8c6acf27250b','行业全景组件',
+    ()=>typeof window.IndustryAllocation?.mount==='function'&&window.IndustryAllocation);
+  const dataReady=lazy('https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/industry-allocation-data.js?v='+new Date().toISOString().replace(/\D/g,'').slice(0,12),'行业配置数据',
+    ()=>{
+      const value=window.FUND_INDUSTRY_ALLOCATION;
+      const stock=(window.FUND_HOME_MARKET_CHARTS||window.FUND_CATEGORY_MARKET)?.stockMonitor;
+      if (!value || value.schema!==1 || !value.algorithm || !/^[a-f0-9]{64}$/.test(value.inputSignature) ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(value.end) || value.names?.length!==30 ||
+          !['1w','1m','3m'].every(k=>value.windows?.[k]?.dates?.at(-1)===value.end)) return null;
+      if (stock && ['end','algorithm','inputSignature'].some(key=>stock[key]!==value[key])) return null;
+      return value;
+    });
+  let cleanup=null;
+  function dispose(){
+    if(cleanup){try{cleanup()}catch(error){console.warn('行业全景清理未完成',error)}cleanup=null}
+    view.replaceChildren();
+    view.removeAttribute('aria-busy');
+    delete view.dataset.state;
+  }
+  async function enter(){
+    if(view.dataset.state)return;
+    const slot=document.createElement('div'),status=document.createElement('p');
+    slot.id='industry-allocation-host';
+    status.className='industry-load';status.setAttribute('role','status');
+    status.textContent='正在读取行业配置…';
+    view.dataset.state='loading';view.setAttribute('aria-busy','true');
+    view.replaceChildren(status,slot);
+    try{
+      const [api,payload]=await Promise.all([moduleReady(),dataReady()]);
+      if(!slot.isConnected)return;
+      status.remove();
+      const release=api.mount(slot,payload);
+      cleanup=typeof release==='function'?release:null;
+      if(!slot.shadowRoot?.querySelector('.i'))throw new Error('行业全景初始化未完成');
+      view.dataset.state='ready';
+      view.setAttribute('aria-busy','false');
+    }catch(error){
+      if(!slot.isConnected)return;
+      slot.remove();view.dataset.state='error';view.setAttribute('aria-busy','false');
+      status.textContent='行业全景暂时无法显示，可重试或切回市场概览。';
+      const retry=document.createElement('button');
+      retry.type='button';retry.textContent='重新加载';retry.id='industry-retry';
+      retry.addEventListener('click',()=>{
+        buttons[1].focus({preventScroll:true});dispose();enter();
+      });
+      view.replaceChildren(status,retry);
+    }
+  }
+  function refresh(enabled){
+    if(!enabled)selected=false;
+    tabs.hidden=!enabled;
+    section.toggleAttribute('data-equity-tabs',enabled);
+    section.toggleAttribute('data-industry-view',selected);
+    if(enabled){
+      market.setAttribute('role','tabpanel');
+      market.setAttribute('aria-labelledby',buttons[0].id);
+    }else{
+      market.removeAttribute('role');
+      market.removeAttribute('aria-labelledby');
+    }
+    buttons.forEach((b,i)=>{
+      const current=selected===(i===1);
+      b.setAttribute('aria-selected',String(current));
+      b.tabIndex=current?0:-1;
+    });
+    market.hidden=selected;
+    view.hidden=!selected;
+    if(selected)enter();
+    else if(view.dataset.state)dispose();
+    return selected;
+  }
+  function choose(i){
+    if(tabs.hidden||selected===(i===1))return;
+    selected=i===1;
+    updateViewPanels();saveListQuery();
+  }
+  buttons.forEach((button,i)=>button.addEventListener('click',()=>choose(i)));
+  tabs.addEventListener('keydown',event=>{
+    const i=buttons.indexOf(event.target);
+    if(i<0||event.altKey||event.metaKey||event.ctrlKey)return;
+    const next={Home:0,End:1,ArrowLeft:1-i,ArrowRight:1-i}[event.key];
+    if(!Number.isInteger(next))return;
+    event.preventDefault();buttons[next].focus();choose(next);
+  });
+  function write(values){
+    if(selected&&activeCategory==='active-equity'&&!isHistoricalDate()){
+      if(values.view!=='performance')values.fundView=values.view;
+      values.view='industries';
+    }
+  }
+  return {refresh,write};
+})();
+
+
 const searchTextByCode = new Map();
 let searchLifecycleData = null;
 const searchAliasesByCode = new Map();
@@ -1250,6 +1360,7 @@ function saveListQuery() {
   if (!catalog) return;
   const params = new URLSearchParams();
   const values = {marketPeriod:document.querySelector('#category-market-content')?.dataset?.period || (typeof initialListQuery!=='undefined' && ['1w','1m','3m'].includes(initialListQuery.get('marketPeriod')) ? initialListQuery.get('marketPeriod') : ''),compare:[...selectedComparisonCodes].join(','),pool:lifecyclePoolScope,industryView:IndustryBars.level,q:search.value.trim(), category:activeCategory, period:listPeriodMode, page:String(currentPage), size:fundSizeFilterState, filterPeriod:jointFilterPeriod, minReturn:minimumReturnFilter, maxDrawdown:maximumDrawdownFilter, subtype:filter.value, profile:activeEquityProfileFilter, sort:sortState.key||"", metric:sortState.metric, dir:classificationRankState.name?classificationRankState.direction:sortState.direction, industry:classificationRankState.name, level:classificationRankState.level, view:listView, perPage:String(PAGE_SIZE), columns:[...hiddenDecisionColumns].join(','), age:ageFilter, data:dataFilter, navDate:navDateScope};
+  window.EquityIndustryTabs?.write(values);
   for (const [key,value] of Object.entries(values)) if(value && (value!=="all" || key==="navDate") && !(key==="page"&&value==="1")) params.set(key,value);
   try { if (window.location.search !== '?'+params) history.replaceState(null,"",`${window.location.pathname}?${params}${window.location.hash}`); } catch (_) { /* file-only viewers may forbid history changes */ }
 }
@@ -2119,19 +2230,20 @@ function updateViewPanels(){
     disclosure.hidden = !['pure-bond','hybrid-bond','convertible-bond','active-equity'].includes(activeCategory);
     disclosure.dataset.pendingGroup = marketKey === 'hybrid-bond' ? 'mixed' : 'funds';
     const context = document.querySelector('#category-market-content');
-    if (context && !disclosure.hidden) CategoryMarket.update(context, marketKey, isHistoricalDate() ? chosenNavDate() : '', catalog?.generated_at, value => {
+    const onIndustry = window.EquityIndustryTabs?.refresh(marketKey==='active-equity'&&!isHistoricalDate());
+    if (context && !disclosure.hidden && !onIndustry) CategoryMarket.update(context, marketKey, isHistoricalDate() ? chosenNavDate() : '', catalog?.generated_at, value => {
       filter.value = value;
       filter.dispatchEvent(new Event('change', {bubbles:true}));
     }, activeCategory === 'pure-bond' ? {pure_bond_long:'中长期纯债',pure_bond_short:'短期纯债'}[filter.value] : null);
     const more = document.querySelector('#market-specialist');
     if (more) {
-      more.hidden = disclosure.hidden || marketKey === 'hybrid-bond' || isHistoricalDate();
+      more.hidden = disclosure.hidden || marketKey === 'hybrid-bond' || isHistoricalDate() || Boolean(onIndustry);
       updateMarketSpecialist(more, marketKey);
     }
     if (!disclosure.hidden && disclosure.dataset.category !== marketKey) {
       disclosure.dataset.category = marketKey;
       const title = activeCategory === 'hybrid-bond' && filter.value === 'all' ? '混合债基市场（一级 / 二级）' : marketKey === 'primary-bond' ? '一级债基市场' : marketKey === 'secondary-bond' ? '二级债基市场' : `${CATEGORY_LABELS[activeCategory]}市场`;
-      document.querySelector('#home-market-summary').textContent = `${title}概览`;
+      document.querySelector('#home-market-summary').textContent = window.EquityIndustryTabs&&marketKey==='active-equity'?'主动权益基金':`${title}概览`;
     }
   }
   if(catalog?.homePerformance || viewMetricsPromise||viewMetricsError||window.FUND_VIEW_METRICS?.catalog_generated_at===catalog?.generated_at)return;

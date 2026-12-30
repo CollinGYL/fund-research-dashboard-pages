@@ -58,6 +58,15 @@
     });
   }
   function bindRanking(target,daily,onChange,getView){
+    // Buttons are replaced on every cursor move. Delegate to the stable parent.
+    target.querySelector('[data-exposure]')?.addEventListener('click',event=>{
+      const button=event.target.closest('[data-focus-sector]');
+      if(!button)return;
+      const industry=button.dataset.focusSector;
+      if(!daily.names.includes(industry))return;
+      onChange({industry});
+      target.querySelector('[data-focus-sector][aria-pressed=true]')?.focus({preventScroll:true});
+    });
     const update=(change,selector)=>{
       onChange(change);
       target.querySelector(selector)?.focus({preventScroll:true});
@@ -260,6 +269,40 @@
     });
     syncStock(target,view,daily);
   }
+  // One corrected-v2 point per reading. Never carry a v3 grade onto v2 weights.
+  function equityFocus(view,daily) {
+    const {point,change}=view;
+    if(!point||daily.algorithm_version!=='corrected-v2')return '';
+    const groups=point.groups;
+    const excluded=['港股','债券','未映射','未知残余'];
+    const names=daily.names.filter(name=>!excluded.includes(name));
+    if(names.length!==30||new Set(names).size!==30||
+       [...names,...excluded].some(k=>!finite(groups[k])||groups[k]<0))return '';
+    const a=asset(point,'A'), stock=a+groups['港股'];
+    const unknown=groups['未映射']+groups['未知残余'],mapped=a-unknown;
+    const previous=change.previous;
+    const delta=previous?stock-asset(previous,'A')-previous.groups['港股']:null;
+    const shift=finite(delta)?`<span data-stock-shift="${delta}">${escape(pp(delta))} 个百分点</span>`:'';
+    // Display guard from the presentation study. No redistribution of gaps.
+    const supported=mapped>=.03-1e-12&&unknown<a*(.20-1e-12);
+    const top=supported?names.filter(k=>groups[k]>0).sort((k,l)=>groups[l]-groups[k]).slice(0,3):[];
+    const buttons=top.map(name=>`<button type="button" data-focus-sector="${escape(name)}" aria-label="${escape(name)} ${escape(pct(groups[name]))}，查看走势" aria-pressed="${view.industry===name}"><span>${escape(name)}</span><strong>${escape(pct(groups[name]))}</strong></button>`).join('');
+    const sectors=supported?`<div class="rv-focus-sectors">
+      <span>A 股行业前 ${top.length} · 占净值 ${escape(pct(top.reduce((s,k)=>s+groups[k],0)))}</span>
+      <div>${buttons}</div></div>`:
+      `<div class="rv-focus-gap" data-focus-gap>行业覆盖不足，暂不列出前三。已归类 ${escape(pct(Math.max(0,mapped)))}，未映射及未知 ${escape(pct(unknown))}，均占基金净值。</div>`;
+    const alarms=daily.segments[point.segment]?.diagnostics?.eventp_alarm_dates;
+    const events=previous&&Array.isArray(alarms)?alarms.filter(d=>d>previous.date&&d<=point.date):[];
+    const large=finite(delta)&&Math.abs(delta)>=.1-1e-12;
+    const signals=[];
+    if(large)signals.push(`股票总仓估计${delta<0?'下降':'上升'}至少 10 个百分点`);
+    if(events.length)signals.push(`净值收益偏离模型参考值，最近触发于 ${escape(events.at(-1))}`);
+    return `<div class="rv-focus" data-focus-date="${escape(point.date)}">
+       <div class="rv-focus-stock"><span>股票总仓估计 · A 股与港股</span>
+         <div><strong data-focus-stock="${stock}">${escape(pct(stock))}</strong>${shift}</div></div>
+       ${sectors}</div>
+       ${signals.length?`<p class="rv-warning" data-focus-signal>${signals.join('。')}。仅作复核线索，无法据此确认基金买卖。</p>`:''}`;
+  }
   function exposure(view, daily) {
     const point=view.point;
     const prior=point && daily.segments[point.segment]?.diagnostics?.public_prior;
@@ -270,7 +313,7 @@
     const shift = key => compare && finite(asset(point,key)) && finite(asset(last,key)) ? pp(asset(point,key)-asset(last,key)) + ' 个百分点' : '';
     const total = positions.slice(0,3).reduce((s,[key])=>s+asset(point,key),0);
     const shiftLabel=compare?`较 ${last.date} · 前 ${step} 个估计日`:reason+'，不计算变化';
-    return `<div class="rv-summary rv-exposure">${positions.map(([key,label])=>metric(label,pct(asset(point,key)),shift(key),'',`data-filter-asset="${key}"`)).join('')}</div>
+    return `${equityFocus(view,daily)}<div class="rv-summary rv-exposure">${positions.map(([key,label])=>metric(label,pct(asset(point,key)),shift(key),'',`data-filter-asset="${key}"`)).join('')}</div>
       <div class="rv-facts">
         <span>${point?shiftLabel:'该日缺少估计，不能计算变化'}</span>
         ${point?`<span>资产先验 ${escape(prior?.asset_report||'待核')} · ${escape(prior?.asset_available||'待核')} 可得</span>`:''}

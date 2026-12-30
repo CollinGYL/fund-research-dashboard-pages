@@ -447,3 +447,38 @@ body.research-v2 #fund-page [data-corr-kind] [data-corr-scope-note]{text-align:l
   .rv-stock-observer>div a{margin:4px 0 0}
 }
 @media(max-width:370px){.rv-stock .rv-with-filter[data-stock-summary]{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Corrected-v2 readings, updated in place when the chart cursor moves. */
+.research-v2 .rv[data-exposure]{container-type:inline-size}
+.research-v2 .rv .rv-focus{
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:18px;
+ padding:12px clamp(12px,1.4vw,24px);align-items:center;background:#f4f7f8;
+ border:1px solid var(--line);border-bottom:0;border-radius:6px 6px 0 0;
+ font-size:13px;color:var(--wb-muted);overflow-wrap:anywhere
+}
+.research-v2 .rv .rv-focus>:is(.rv-focus-stock,.rv-focus-sectors)>div{
+ display:flex;align-items:baseline;gap:2px 12px;flex-wrap:wrap
+}
+.research-v2 .rv .rv-focus .rv-focus-stock strong{
+ color:var(--wb-ink);font-size:26px;font-weight:660;line-height:1.35
+}
+.research-v2 .rv .rv-focus .rv-focus-sectors>div{
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:3px 0 0
+}
+.research-v2 .rv .rv-focus button{
+ display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0 6px;cursor:pointer;
+ background:white;color:#20485d;border:1px solid #d9e1e5;padding:5px 9px;min-width:0;white-space:normal;
+ font-variant-numeric:tabular-nums;line-height:1.55;min-height:36px;font-size:14px
+}
+.research-v2 .rv .rv-focus button:is(:hover,[aria-pressed=true]){background:#e9f2f3;border-color:#547684}
+.research-v2 .rv .rv-focus button strong{font-size:15px;font-weight:640;white-space:nowrap}
+.research-v2 .rv .rv-focus+.rv-exposure{border-top-left-radius:0;border-top-right-radius:0}
+@container (max-width:930px){
+ .research-v2 .rv .rv-focus{grid-template-columns:1fr;gap:7px}
+ .research-v2 .rv .rv-focus-stock{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 14px}
+}
+@container (max-width:550px){
+ .research-v2 .rv .rv-focus .rv-focus-sectors>div{grid-template-columns:1fr;gap:4px}
+ .research-v2 .rv .rv-focus button{min-height:38px}
+ .research-v2 .rv .rv-focus{font-size:12px}
+}

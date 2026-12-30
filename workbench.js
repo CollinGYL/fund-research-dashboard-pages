@@ -85,7 +85,7 @@
       ${latest('持股走势行情',modules.priceAt)}${latest('基金披露画像',modules.profileAt)}</div>
       ${disclosureRows?`<details class="wb-reports"><summary>查看披露进度${reports.assets?.unresolved?' · 季度资产配置仍待核 '+count(reports.assets.unresolved):''}</summary>
         ${disclosureRows}<p>各模块的适用范围不同。已处理含经核实无持仓、无需查询等情形，不等同于实际有持仓的基金数量。</p></details>`:''}
-      ${missing.length?`<p class="wb-caution">纯债因子待补齐 · ${missing.map(c=>esc(c)+(d.missingFactors[c]?'（至 '+esc(d.missingFactors[c])+'）':'')).join('、')}。久期使用上次通过核对的结果。</p>`:''}
+      ${missing.length?`<p class="wb-caution">纯债久期已算至 ${esc(d.layers.duration.end||'待核')}。${missing.map(c=>(c==='CBA26401.CS'?'二级资本债指数 ':'')+esc(c)+(d.missingFactors[c]?'（行情至 '+esc(d.missingFactors[c])+'）':'')).join('、')} 后续行情待补，自动更新将继续重试。</p>`:''}
       <p class="wb-dialog-foot">${count(d.discontinuous)} 只基金的归因历史有缺口，仅在连续区间内累计。仓位是模型估计，完整持仓以基金公告为准。此处日期指观察日，各模块发布时刻可能不同。</p>`;
   }
   function refresh(force=false) {

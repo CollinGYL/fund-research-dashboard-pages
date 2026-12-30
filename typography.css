@@ -28,3 +28,16 @@ body [data-compare-chart] .compare-reading {display:grid;align-items:baseline;gr
 @media(max-width:600px) {
   body [data-compare-chart] .market-tooltip {grid-template-columns:1fr;}
 }
+
+/* A desktop two-line heading is flattened by the mobile card builder.
+   The cell already identifies the 1-year peer rank in its own subline. */
+@media (max-width: 620px) {
+  .fund-list-table.active-equity-mode tbody td[data-mobile-label="当前回撤近1年收益排名"]::before {
+    content: "当前回撤" !important;
+  }
+  .fund-list-table.active-equity-mode tbody td[data-mobile-label="当前回撤近1年收益排名"] small {
+    text-wrap: balance;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+}

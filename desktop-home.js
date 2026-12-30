@@ -1716,10 +1716,173 @@ function sliderYearTicks(dates) {
 window.CategoryMarket=(()=>{
 const keys={'active-equity':'equity','pure-bond':'pure','hybrid-bond':'hybrid','primary-bond':'first','secondary-bond':'second','convertible-bond':'cb'};
 const marketLayout = `
+/* Stock exposure uses the market chart's palette and controls, scoped to this shadow panel. */
+.sm-shortcut{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 16px;padding:9px 0;border-bottom:1px solid var(--line,#e3dfd8);font-size:13px}
+.sm-shortcut b{color:var(--ink,#253247);font-weight:600}
+.sm-shortcut .linkbtn{margin-left:auto;font-weight:550}
+#stock-monitor{scroll-margin-top:calc(var(--desktop-top-height,104px) + 12px);--sm-line:var(--line,#e3dfd8);--sm-sub:var(--muted,#625b55);--sm-blue:#39587c;--sm-bg:#f7f6f2}
+#stock-monitor button,#stock-monitor summary,#stock-cross{scroll-margin-block:calc(var(--desktop-top-height,104px) + 8px) 36px}
+#stock-monitor [hidden]{display:none}
+#stock-monitor [tabindex="-1"]:focus{outline:none}
+#stock-monitor h3{margin:0;font-size:16px;font-weight:600}
+#stock-monitor .sm-title,#stock-monitor .sm-nav,#stock-monitor .sm-subhead,#stock-monitor .sm-chart-menu,#stock-monitor .sm-when{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px}
+#stock-monitor .sm-title{align-items:flex-start}
+.sm-surface{container:stock / inline-size;min-width:0}
+.sm-title .caption{margin:3px 0 0}
+.sm-title .caption,.sm-result{display:flex;flex-wrap:wrap;gap:1px 0}
+.sm-title .caption>span,.sm-result>span{display:inline-block;white-space:nowrap}
+.sm-title .caption>span+span::before,.sm-result>span+span::before{content:"·";margin-inline:6px}
+.sm-metrics button,.sm-compare button{cursor:pointer}
+#stock-monitor :is(button,summary,select):focus-visible{outline:2px solid #496d81;outline-offset:1px}
+.sm-nav .sm-result{min-width:0}
+.sm-title .kicker{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}
+.sm-title .kicker span{letter-spacing:normal;color:var(--sm-sub);font-weight:400}
+.sm-title button{font-size:13px;font-weight:550;border-radius:3px;padding:6px 11px}
+.sm-nav{padding:13px 0;margin:0;border-bottom:1px solid var(--sm-line)}
+.sm-choice{min-width:0;display:flex;flex-wrap:wrap;gap:4px 14px}
+.sm-choice button{font-size:14px;border:0;border-bottom:2px solid transparent;padding:4px 0;color:var(--sm-sub);background:transparent;border-radius:0;white-space:nowrap}
+.sm-choice button[aria-pressed=true]{color:var(--market-accent);font-weight:600;border-color:currentColor}
+.sm-choice button:hover{color:var(--market-accent)}
+.sm-choice.sm-weight{gap:2px;background:var(--sm-bg);border:1px solid var(--sm-line);border-radius:4px;padding:2px}
+.sm-choice.sm-weight button{border:1px solid transparent;padding:5px 12px;font-size:13px;border-radius:3px}
+.sm-choice.sm-weight button[aria-pressed=true]{background:white;border-color:var(--sm-line);color:var(--ink,#253247)}
+.sm-columns{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(484px,.92fr);align-items:start;gap:0 24px;padding:16px 0}
+.sm-columns>*{min-width:0}
+.sm-summary{border-left:1px solid var(--sm-line);padding-left:22px}
+.sm-title h2,.sm-summary h3{overflow-wrap:anywhere}
+.sm-metrics{margin:10px 0 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border-block:1px solid var(--sm-line)}
+.sm-metrics button{display:grid;gap:2px;justify-items:start;border:0;border-radius:0;border-bottom:2px solid transparent;text-align:left;padding:8px 10px;color:var(--ink,#253247);min-width:0;line-height:1.4}
+.sm-metrics button[aria-pressed=true]{border-color:var(--metric);background:#f6f8fa}
+.sm-metrics .sm-name,.sm-metrics .sm-change,.sm-when,.sm-result,.sm-definition{font-size:13px}
+.sm-name{display:flex;align-items:center;gap:6px}
+.sm-name::before{content:"";height:3px;width:12px;background:var(--metric)}
+.sm-metrics strong{font-size:clamp(18px,4.1cqi,26px);line-height:1.3;font-weight:600;white-space:nowrap;letter-spacing:-.02em}
+.sm-metrics .sm-change{line-height:1.4;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:4px}
+.sm-metrics .sm-change span{white-space:nowrap}
+.sm-when{color:var(--sm-sub);padding:9px 0 7px}
+.sm-when strong{color:var(--ink,#253247)}
+.sm-when time{white-space:nowrap}
+.sm-chart-menu .sm-choice button{font-size:13px;padding-block:4px}
+.sm-chart-menu strong{font-size:16px;font-weight:600}
+.sm-legend{display:inline-flex;align-items:center;gap:6px;color:var(--sm-sub)}
+.sm-legend::before{content:"";width:17px;border-top:2px dashed #ad7337}
+.sm-elbow{padding-top:7px;min-width:0;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between;font-size:12px;color:var(--sm-sub)}
+#stock-monitor .sm-elbow button{font-size:13px;padding:5px 9px;border-radius:3px}
+.sm-elbow button:disabled{cursor:default;color:#777;background:#f7f6f2;border-color:var(--sm-line)}
+.sm-elbow .sm-steps{display:flex;gap:4px}
+#stock-cross{display:block;width:100%;height:215px;touch-action:pan-y;cursor:crosshair;overflow:visible;color:var(--sm-sub);font-size:12px}
+#stock-cross:focus-visible{outline:2px solid #496d81;outline-offset:2px}
+#stock-cross text{font-size:12px;fill:currentColor}
+#stock-cross .sm-guide line{stroke:#625b55;stroke-width:1;stroke-dasharray:4 3}
+#stock-cross .sm-guide rect{fill:#253247}
+#stock-cross .sm-guide text{fill:#fff;font-size:11px}
+.sm-accuracy{font-size:13px;line-height:1.7;background:var(--sm-bg);padding:9px 12px;color:var(--sm-sub)}
+.sm-accuracy strong,.sm-accuracy b{color:var(--ink,#253247);font-weight:600}
+.sm-accuracy strong{white-space:nowrap;margin-right:6px}
+.sm-accuracy .linkbtn{white-space:nowrap;font-size:13px}
+.sm-notice{padding:9px 12px;border-left:3px solid #ba843d;background:#fff6e8;color:#774510;margin:10px 0 2px;line-height:1.6;font-size:13px}
+.sm-period-note{padding:12px 0 0;font-size:13px;color:var(--sm-sub)}
+.sm-compare{font-size:13px;margin:10px 0 0}
+.sm-compare-head,.sm-compare button{display:grid;grid-template-columns:minmax(95px,1.22fr) repeat(4,minmax(0,1fr));column-gap:4px;align-items:center;text-align:right;width:100%;padding:10px 7px;line-height:1.5}
+.sm-compare-head{padding-block:7px;background:var(--sm-bg);font-size:12px;color:var(--sm-sub)}
+.sm-compare-head span:first-child,.sm-compare .sm-group{text-align:left}
+.sm-compare button{border:0;border-bottom:1px solid var(--sm-line);border-radius:0;color:var(--ink,#253247);font-size:13px}
+.sm-compare button[aria-pressed=true]{background:#f6f8fa;box-shadow:inset 3px 0 var(--sm-blue)}
+.sm-compare button[aria-pressed=true] .sm-group{font-weight:650}
+.sm-compare b{font-weight:600}
+.sm-compare .sm-mobile{display:none}
+.sm-compare button>span,.sm-compare b{white-space:nowrap}
+.sm-group small{display:block;font-size:12px;color:var(--sm-sub);font-weight:400}
+.sm-anchor{margin-top:14px;padding:12px 14px;background:var(--sm-bg);border-left:3px solid #ad7337}
+.sm-anchor-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 16px;font-size:13px}
+.sm-anchor-line b{margin-left:5px;font-size:16px;white-space:nowrap;font-weight:600}
+.sm-anchor p{margin:5px 0 0;font-size:12px;color:var(--sm-sub)}
+.sm-definition{color:var(--sm-sub);line-height:1.65;margin:7px 0 0}
+.sm-lower{border-top:1px solid var(--sm-line);padding:14px 0 0}
+.sm-lower+.sm-lower{margin-top:14px}
+.sm-lower .sm-definition{margin:3px 0}
+.sm-leaders{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 18px;margin:12px 0}
+.sm-leaders .sm-leader-name{display:flex;align-items:baseline;justify-content:space-between;gap:4px 8px;flex-wrap:wrap}
+.sm-leaders small{display:block;font-size:12px}
+.sm-track{height:5px;background:#efeeea;margin:6px 0}
+.sm-track span{display:block;height:100%;background:var(--sm-blue)}
+.sm-subhead label{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--sm-sub)}
+.sm-subhead select{font-size:13px}
+.sm-table{margin-top:9px;min-width:0}
+.sm-table table{font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.sm-table :is(td,th){white-space:nowrap;text-align:right;padding:8px 10px;font-weight:400}
+.sm-table tr>th:first-child{text-align:left;color:var(--ink,#253247);font-weight:550}
+.sm-table thead th{color:var(--sm-sub);font-weight:550;background:#f7f5f1}
+.sm-table tbody tr:hover{background:#f7f9fa}
+.sm-table .sm-tdname{display:none}
+.sm-table caption{text-align:left;font-size:14px;font-weight:600;color:var(--ink,#253247);padding:5px 0}
+.sm-table .sm-range{font-size:12px}
+.sm-terms>summary{font-size:14px}
+.sm-terms+details{border-top:1px solid var(--sm-line);padding-top:10px}
+@container stock (max-width:1000px){
+  .sm-columns{grid-template-columns:minmax(0,1fr);gap:16px}
+  .sm-summary{padding:14px 0 0;border-block-start:1px solid var(--sm-line);border-inline-start:0}
+  .sm-chart-menu .sm-choice button{padding-block:6px}
+  .sm-metrics strong{font-size:clamp(20px,4cqi,25px)}
+}
+@container stock (max-width:1075px){
+  .sm-table.sm-errors :is(table,tbody){display:block;min-width:0}
+  .sm-table.sm-errors caption{display:block}
+  .sm-table.sm-errors thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .sm-table.sm-errors tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:10px;row-gap:6px;border-top:1px solid var(--sm-line);padding:8px 0}
+  .sm-table.sm-errors :is(th,td){white-space:normal;text-align:left;border:0;padding:0;overflow-wrap:anywhere}
+  .sm-table.sm-errors th{grid-column:1/-1}
+  .sm-table.sm-errors .sm-tdname{display:block;color:var(--sm-sub);font-size:12px}
+  .sm-table.sm-errors td:last-child{grid-column:1/-1}
+}
+@container stock (max-width:600px){
+  .sm-table.sm-sectors :is(table,tbody){display:block;min-width:0}
+  .sm-table.sm-sectors caption{display:block}
+  .sm-table.sm-sectors thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .sm-table.sm-sectors tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 8px;border-top:1px solid var(--sm-line);padding:9px 0}
+  .sm-table.sm-sectors :is(th,td){white-space:normal;text-align:left;border:0;padding:0;overflow-wrap:anywhere}
+  .sm-table.sm-sectors .sm-tdname{display:block;color:var(--sm-sub);font-size:12px}
+  .sm-table.sm-sectors th{align-self:center}
+  .sm-table.sm-sectors tbody tr:nth-child(2n){background:#fafafa}
+  .sm-leaders{grid-template-columns:1fr}
+  .sm-leaders .sm-leader-name{font-size:13px}
+  .sm-track{margin:4px 0}
+  .sm-metrics button{padding:8px 6px}
+  .sm-nav .sm-choice{gap:4px 10px}
+  .sm-title .caption,.sm-result{display:grid;gap:1px}
+  .sm-title .caption>span+span::before,.sm-result>span+span::before{content:none}
+  .sm-title .caption>span,.sm-result>span{white-space:normal}
+  .sm-result b{white-space:nowrap}
+}
+@container stock (max-width:475px){
+  .sm-metrics .sm-change{font-size:12px;display:grid}
+  .sm-metrics button{padding:8px 3px}
+  .sm-metrics strong{font-size:clamp(15px,5.2cqi,21px)}
+  .sm-name{font-size:12px;gap:4px}
+  .sm-name::before{width:9px}
+  .sm-compare-head{display:none}
+  .sm-compare button{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 4px;padding:9px 7px}
+  .sm-compare button .sm-group{grid-column:1/3;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 6px}
+  .sm-compare .sm-mobile{display:block;font-size:12px;color:var(--sm-sub)}
+  .sm-compare button>span:not(.sm-group){text-align:left}
+  .sm-compare b{font-size:15px}
+  .sm-compare-head+button{border-top:1px solid var(--sm-line)}
+  .sm-elbow .sm-steps{margin-left:auto}
+  .sm-chart-menu .sm-choice button,.sm-weight button{min-height:36px}
+  .sm-title .caption,.sm-accuracy,.sm-definition,.sm-period-note{font-size:12px}
+  .sm-accuracy strong{display:block}
+  #stock-cross{height:190px}
+  .sm-anchor{padding:10px}
+  .sm-table.sm-errors tbody tr{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sm-table.sm-errors .sm-range{font-size:12px}
+}
+
+
 .period-picker{display:flex;align-items:center;gap:8px}.period-label{display:none}
 #dates .date-status:not(:empty)::before{content:" · "}
 .holding-choice,.holding-group-size{display:none}
 @media(max-width:680px){
+  #stock-monitor{scroll-margin-top:6px}
   .period{display:grid;grid-template-columns:minmax(0,1fr);justify-content:stretch;gap:4px}
   .period-picker{grid-row:1;min-width:0;justify-content:space-between;flex-wrap:wrap}
   .period-label{display:inline;font-weight:600}
@@ -1980,9 +2143,381 @@ function showSearch(query){
  const diff=r[2]-g().mid;
  out.innerHTML=`<strong>${esc(r[1])}</strong> · ${esc(r[0])}　区间收益 ${ink(r[2])}，位于<strong>${groupLabels[r[3]]}</strong>。比${funds[k]}中位数${diff>=0?'高':'低'} ${Math.abs(diff*100).toFixed(2)} 个百分点。${r[4]?.length?`<br>${w().period} 披露重仓中，占净资产较高的行业为 ${r[4].map(([n,v])=>esc(n)+' '+pc(v,false)).join('、')}。`:''} <a href="fund.html?code=${encodeURIComponent(r[0])}">查看基金详情 →</a>`;
 }
+// This panel has its own valuation dates. Never pair an index close with a later fund estimate.
+const monitor=data.stockMonitor;
+const smPeriods={'1w':'近一周','1m':'近一月','3m':'近三月'};
+const smGroups=['all','stock','tilt','flex'];
+const smMetrics=['总股票','A 股','港股'];
+const smWeights={asset:'规模加权',equal:'基金等权'};
+const smOrders={end:'期末权重',total:'总变化',residual:'剩余变化',passive:'价格推动'};
+const smTrace=data.disclosureEvidence?.stockEvidence;
+const sm={group:smGroups.includes(host.dataset.stockGroup)?host.dataset.stockGroup:'all',
+ weight:host.dataset.stockWeight==='equal'?'equal':'asset',metric:0,order:'end'};
+const smWin=()=>monitor.windows[period],smGroup=()=>smWin().groups[sm.group],smPair=()=>smGroup()[sm.weight];
+const smSub=(id,win=period)=>monitor.windows[win].groups[id][sm.weight];
+const smChange=series=>series.points.at(-1)[1]-series.points[0][1];
+const smScope=()=>smGroup().name+' · '+smWeights[sm.weight];
+const smPeriodText=()=>smWin().start+' 至 '+smWin().end;
+const smLatest=()=>smPair().points.at(-1)[1];
+const smHistory=()=>smTrace?.periods?.length&&smTrace.algorithm===monitor.algorithm?smTrace.periods:[];
+const smTestKey=()=>sm.weight==='asset'?'size':'equal';
+const smAlerts=()=>(monitor.alertDetails||monitor.alerts||[]).filter(v=>v.window===period&&v.group===sm.group&&v.weight===sm.weight);
+const smReady=()=>monitor?.algorithm&&monitor.classification&&smPeriods[period]&&smGroups.every(id=>Object.keys(smPeriods).every(term=>{
+ const block=monitor.windows?.[term],g=block?.groups?.[id];
+ return block?.end===monitor.end&&g?.n>0&&Object.keys(smWeights).every(key=>{
+   const m=g[key],a=m?.points;
+   return m?.rows?.length===30&&a?.length>=2&&a[0][0]===block.start&&a.at(-1)[0]===block.end&&
+     a.every(r=>r.length===4&&valid(r[1])&&valid(r[2])&&valid(r[3]));
+ });
+}));
+const smNum=(v,sign=false,digits=2)=>{
+ if(!valid(v))return '—';
+ const x=Math.abs(v),dp=x>0&&x<.01?Math.min(5,Math.max(3,-Math.floor(Math.log10(x)))):digits;
+ if(x>0&&x<.000005)return '≈0';
+ const t=x.toFixed(dp);
+ return (v<0?'−':v>0&&sign?'+':'')+t;
+};
+const smPct=v=>valid(v)?smNum(v*100)+'%':'—';
+const smMove=v=>valid(v)?smNum(v*100,true):'—';
+const smSummary=()=>k==='equity'&&smReady()?`<div class="sm-shortcut"><span>股票总仓估计 <b>${smPct(smLatest())}</b> · ${esc(smScope())}</span><span class="muted">${esc(monitor.end)} · ${smPeriods[period]}固定样本</span><button type="button" class="linkbtn" data-stock-jump>查看仓位与行业 ↓</button></div>`:'';
+function smCompare(){
+ const name=smWin().groups;
+ const changes=Object.keys(smPeriods),header=changes.map(p=>`<span>${smPeriods[p]}</span>`).join('');
+ const buttons=smGroups.map(id=>{
+   const value=smSub(id).points.at(-1)[1],g=name[id],selected=id===sm.group;
+   const diff=changes.map(p=>{
+     const x=smChange(smSub(id,p));
+     return `<span class="${tint(x)}" data-stock-delta="${p}" data-value="${x}"><span class="sm-mobile">${smPeriods[p]}</span>${smMove(x)}</span>`;
+   }).join('');
+   const spoken=changes.map(p=>smPeriods[p]+'变化 '+smMove(smChange(smSub(id,p)))+' 个百分点');
+   return `<button type="button" aria-pressed="${selected}" data-stock-group="${id}" aria-label="${esc(g.name)}，${T(g.n)}只，期末总仓${smPct(value)}，${spoken.join('，')}">
+     <span class="sm-group">${esc(g.name)}<small>${T(g.n)} 只</small></span><b data-value="${value}"${selected?' data-stock-current':''}>${smPct(value)}</b>${diff}</button>`;
+ }).join('');
+ return `<section class="sm-summary">
+   <div class="sm-subhead"><h3>各类基金股票总仓</h3><small>变化单位为百分点</small></div>
+   <div class="sm-compare" role="group" aria-label="选择基金类型，联动走势与行业">
+     <div class="sm-compare-head" aria-hidden="true"><span>选择类型</span><span>本窗期末</span>${header}</div>${buttons}
+   </div><div class="sm-period-note">点击分类查看走势与行业。期末总仓和只数取${smPeriods[period]}固定样本。各列变化用对应区间的固定样本${sm.weight==='asset'?'和期初规模':''}，切换区间后，即使在同一天，估计值也可能不同。</div>
+   ${smAnchor()}
+ </section>`;
+}
+function smAnchor(){
+ const g=smGroup(),pair=smPair();
+ if(!g.anchorN||!valid(pair.anchor)||!valid(pair.anchorEstimate))return `<div class="sm-anchor">当前样本暂无可配对的季报仓位。</div>`;
+ return `<div class="sm-anchor" data-stock-anchor>
+   <div class="sm-anchor-line"><span>季报披露<b data-stock-disclosed>${smPct(pair.anchor)}</b></span><span>同组期末估计<b>${smPct(pair.anchorEstimate)}</b></span></div>
+   <p>${esc(g.anchorPeriod)} 期末 · ${T(g.anchorN)} 只可比，最晚于 ${esc(g.anchorKnown)} 可得。按同一组权重重新归一。日期不同，两值之差不能用来评估模型误差。</p>
+ </div>`;
+}
+function smChart(){
+ const q=smPair(),a=q.points.at(-1),d=q.points[0];
+ const controls=Object.entries(smPeriods).map(([id,n])=>`<button type="button" data-stock-period="${id}" aria-pressed="${period===id}">${n}</button>`).join('');
+ const metrics=smMetrics.map((label,i)=>{
+   const diff=a[i+1]-d[i+1];
+   return `<button type="button" data-stock-metric="${i}" aria-pressed="${sm.metric===i}" style="--metric:${color[i]}"><span class="sm-name">${label}</span>
+     <strong data-stock-read="${i}">${smPct(a[i+1])}</strong><span class="sm-change ${tint(diff)}"><span>${smMove(diff)}</span><span>个百分点</span></span></button>`;
+ }).join('');
+ return `<section class="sm-trend">
+   <div class="sm-chart-menu"><strong>${esc(smGroup().name)} · ${smMetrics[sm.metric]}仓位</strong>
+    <div class="sm-choice" role="group" aria-label="切换全页观察区间">${controls}</div>
+   </div><div class="sm-metrics" role="group" aria-label="选择曲线，变化均相对区间起点">${metrics}</div>
+   <div class="sm-when"><span><strong data-stock-tracking>${smPeriods[period]}期末估计</strong> · <time data-stock-day>${esc(a[0])}</time></span>
+    ${sm.metric===0&&valid(q.anchor)?`<span class="sm-legend">季报披露均值 ${smPct(q.anchor)}</span>`:''}
+   </div>
+   <svg id="stock-cross" role="slider" tabindex="0" aria-label="${esc(smGroup().name)}${smMetrics[sm.metric]}每日仓位" aria-valuemin="1" aria-valuemax="${q.points.length}" aria-valuenow="${q.points.length}" aria-describedby="sm-hint"></svg>
+   <div class="sm-elbow"><span id="sm-hint">点选指标切换曲线。拖动或用方向键读数，变化相对期初。</span>
+    <div class="sm-steps"><button type="button" data-stock-step="-1">上一日</button><button type="button" data-stock-step="1">下一日</button><button type="button" data-stock-step="0">最新</button></div>
+   </div>
+ </section>`;
+}
+function smTable(headers,rows,caption,kind){
+ const head=headers.map(label=>`<th scope="col">${label}</th>`).join('');
+ const body=rows.map(cells=>`<tr>${cells.map((s,j)=>j===0?`<th scope="row">${s}</th>`:`<td><span class="sm-tdname" aria-hidden="true">${headers[j]}</span>${s}</td>`).join('')}</tr>`).join('');
+ return `<div class="sm-table ${kind}"><table><caption>${caption}</caption><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+const smRank=key=>smPair().rows.slice().sort((a,b)=>b[key]-a[key]||a.name.localeCompare(b.name,'zh-CN'));
+function smSectorTable(){
+ const diff=v=>`<span class="${tint(v)}">${smMove(v)}</span>`;
+ return smTable(['中信一级行业','期初','期末','价格推动','剩余变化','总变化'],
+   smRank(sm.order).map(s=>[esc(s.name),smPct(s.start),smPct(s.end),diff(s.passive),diff(s.residual),diff(s.total)]),
+   esc(smScope())+' · '+smPeriods[period]+' · 按'+smOrders[sm.order]+'降序','sm-sectors');
+}
+function smSectors(){
+ const top=smRank('end').slice(0,3);
+ const leaders=top.map(v=>`<div><div class="sm-leader-name"><span>${esc(v.name)}</span><strong>${smPct(v.end)}</strong></div>
+   <div class="sm-track" aria-hidden="true"><span style="width:${top[0].end?100*v.end/top[0].end:0}%"></span></div>
+   <small>较期初 <b class="${tint(v.total)}">${smMove(v.total)}</b> 个百分点</small></div>`).join('');
+ return `<section class="sm-lower">
+   <div class="sm-subhead"><h3>30 行业配置变化</h3><small>${esc(smScope())} · ${smPeriods[period]}</small></div>
+   <p class="sm-definition">期末前三行业占已映射 A 股的比例，横条相对第一名。行业权重合计 100%，分母与股票总仓不同。</p>
+   <div class="sm-leaders">${leaders}</div>
+   <details data-stock-sectors data-sm-expand="sectors"><summary>查看全部 30 个行业及变化分解</summary>
+     <div class="sm-subhead"><p class="sm-definition">变化单位为百分点。价格推动按期初行业权重随行情漂移估算。剩余变化含调仓、样本内结构变动与模型误差，无法据此确认交易。</p>
+     <label>排序<select data-stock-sort>${Object.entries(smOrders).map(([key,v])=>`<option value="${key}"${key===sm.order?' selected':''}>${v}</option>`).join('')}</select></label></div>
+     <div data-stock-rows>${smSectorTable()}</div>
+   </details>
+ </section>`;
+}
+function smAccuracy(){
+ const rows=smHistory(),key=smTestKey();
+ if(!rows.length)return '';
+ const mean=field=>rows.every(r=>valid(r[key]?.[field]))?rows.reduce((sum,r)=>sum+r[key][field],0)/rows.length:null;
+ const error=mean('absError'),single=mean('individual'),baseline=mean('latestKnownError');
+ if(!valid(error)||!valid(single))return '';
+ const compare=ref=>smNum(error)===smNum(ref)?'接近':error<ref?'低于':'高于';
+ const base=valid(baseline)?`，沿用估计日已披露的最近一期为 <b data-stock-baseline>${smNum(baseline)}</b> 个百分点`:'';
+ const result=valid(baseline)?`聚合误差${compare(single)}单只均值，${compare(baseline)}沿用披露的误差。`:'';
+ return `<aside class="sm-accuracy"><strong>全市场回看 · ${smWeights[sm.weight]}</strong>
+   近 ${T(rows.length)} 期总仓平均绝对误差 <b data-stock-mae>${smNum(error)}</b> 个百分点${base}。${result}
+   收盘后估计，历史首发时间未完整核实。<button type="button" class="linkbtn" data-stock-check>逐期核验 ↓</button></aside>`;
+}
+function smHistoryTables(){
+ const rows=smHistory().slice().reverse(),key=smTestKey();
+ if(!rows.length)return note('当前模型版本尚无匹配的全市场披露核对。');
+ const ci=d=>`<span class="sm-range">[${smNum(d.ci[0],false,3)}, ${smNum(d.ci[1],false,3)}]</span>`;
+ const last=rows[0],d=last[key];
+ const sector=rows.filter(v=>v.industry?.[key]);
+ const mean=(items,read)=>smNum(items.reduce((sum,r)=>sum+read(r),0)/items.length,false,3);
+ const full='各期等权平均，'+rows.length+' 期总仓绝对误差 '+mean(rows,r=>r[key].absError)+' 个百分点，同组单只平均绝对误差 '+mean(rows,r=>r[key].individual)+' 个百分点。';
+ const industries=sector.length?sector.length+' 期行业平均绝对误差 '+mean(sector,r=>r.industry[key].mae)+' 个百分点，同组单只为 '+mean(sector,r=>r.industry[key].individual)+' 个百分点。':'';
+ const back=smTable(['报告期','样本数','总仓估计','实际披露','有向偏差','绝对误差','沿用披露误差','单只平均绝对误差','误差缩小','缩小量 95% 区间'],
+  rows.map(v=>{const r=v[key];return [esc(v.date),T(v.n),smNum(r.estimate)+'%',smNum(r.actual)+'%',smNum(r.bias,true),smNum(r.absError),smNum(r.latestKnownError),smNum(r.individual),smNum(r.gain,true),ci(r)]}),
+  '总股票仓位 · 全部主动权益 · '+smWeights[sm.weight],'sm-errors');
+ const ind=sector.length?smTable(['报告期','样本数','行业 MAE','单只均 MAE','误差缩小','缩小量 95% 区间'],
+  sector.map(v=>{const r=v.industry[key];return [esc(v.date),T(v.industry.n),smNum(r.mae,false,3),smNum(r.individual,false,3),smNum(r.gain,true,3),ci(r)]}),
+  '30 行业占净值的平均绝对误差 · 全部主动权益 · '+smWeights[sm.weight],'sm-errors'):'';
+ return `<details data-stock-history data-sm-expand="history" class="sm-terms">
+   <summary>全市场历史披露核验 · ${T(rows.length)} 期 · ${smWeights[sm.weight]}</summary>
+   <p class="sm-definition">${esc(last.date)} 总仓绝对误差 ${smNum(d.absError)} 个百分点，同组单只平均绝对误差 ${smNum(d.individual)} 个百分点。此处始终为全部主动权益，随权重口径切换。</p>
+   <p class="sm-definition">${full}${industries}</p>
+   <p class="sm-definition">${esc(smTrace.algorithm)} 历史快照回放。规模按当时公告日期回溯，未完整核实历史首发时间。估计采用收盘后数据，不代表事前预测。偏差为估计减披露，误差单位为百分点。</p>
+   <p class="sm-definition">“沿用披露误差”取同样本、同权重，沿用估计日已披露的最近一期仓位，计算它与本期实际披露之差的绝对值。</p>
+   ${back}${ind}
+   <p class="sm-definition">行业按基金净值计算每格绝对误差后在 30 个行业平均，仅在有完整披露的报告期核对。与上方按已映射行业归一的配置变化口径不同。</p>
+   <p class="sm-definition">误差缩小量为同样本、同权重的单只平均绝对误差减去聚合后的绝对误差。按基金组合聚类重抽 ${T(smTrace.bootstrap)} 次，区间跨零时不能确认改善。不同基金的正负偏差相互抵消，聚合误差下降不能证明模型预测能力提升。</p>
+ </details>`;
+}
+function smLegacy(periods){
+ if(!periods.length)return '';
+ return `<details data-sm-expand="legacy" class="sm-terms"><summary>原行业配置回放 · 归一权重偏差（至 ${esc(periods.at(-1).date)}）</summary>
+   ${smTable(['报告期','配对基金','全市场配置偏差','单只平均偏差'],
+     periods.slice().reverse().map(v=>[esc(v.date),T(v.equityN),smNum(v.totalVariation),smNum(v.fundMean)]),
+     '已映射 A 股行业 · 规模加权 · 单位为百分点','sm-errors sm-legacy')}
+   <p class="sm-definition">此表沿用原核验方法。将 30 个已映射 A 股行业权重归一后，与半年报或年报完整持仓比较。配置偏差为各行业权重差绝对值之和的一半，正负偏差可在不同基金间抵消。各期使用同一组可配对基金与规模权重，可能遗漏已退出目录的基金。</p>
+ </details>`;
+}
+function smPanel(previous){
+ const group=smGroup(),dateMismatch=monitor.end!==data.end;
+ const warn=smAlerts();
+ const weights=Object.entries(smWeights).map(([id,label])=>`<button type="button" data-stock-weight="${id}" aria-pressed="${sm.weight===id}">${label}</button>`).join('');
+ const version=esc(monitor.algorithm);
+ const classification=monitor.classification;
+ const caution=warn.length?`<div class="sm-notice" data-stock-alert>单日总仓变化幅度达到 2 个百分点，待核查${warn.length>1?'（'+T(warn.length)+' 次）':''}。${warn.map(w=>esc(w.date)+' '+smMove(w.change)+' 个百分点'+(w.comparable===group.n&&w.updated?'，其中 '+T(w.updated)+' 只基金当天更新了模型所用的披露信息，合计贡献 '+smMove(w.contribution)+' 个百分点':'')).join('。')}。变化可能受模型更新影响，不能据此认定基金集中调仓。</div>`:'';
+ return `<section id="stock-monitor" class="box" aria-labelledby="stock-title"><div class="sm-surface">
+   <div class="sm-title"><div><div class="kicker">模型监测 <span>${version} · 收盘后估计</span></div>
+     <h2 id="stock-title" tabindex="-1">公募主动权益股票总仓位监测</h2>
+     <p class="caption" data-stock-range><span>${esc(smPeriodText())}</span>${dateMismatch?'<span>上方收益与指数截至 '+esc(data.end)+'</span>':''}</p></div>
+     <button type="button" data-stock-export>导出明细 ↓</button>
+   </div>
+   <div class="sm-nav"><div class="sm-choice sm-weight" role="group" aria-label="选择汇总权重">${weights}</div>
+     <span class="sm-result" data-stock-sample><span>${esc(group.name)} · 固定样本 <b>${T(group.n)} / ${T(group.pool)} 只</b></span><span>${sm.weight==='asset'?esc(group.period)+' 期末净资产':'每只基金权重相同'}</span></span>
+   </div>${smAccuracy()}${caution}
+   <div class="sm-columns">${smChart()}${smCompare()}</div>
+   ${smSectors()}
+   <div class="sm-lower">${smHistoryTables()}${previous}
+     <details class="sm-terms" data-sm-expand="method"><summary>样本、权重与数据日期</summary>
+       <p class="sm-definition">${esc(smScope())}。共 ${T(group.pool)} 只，${T(group.known)} 只具备期初可得的 ${esc(group.period)} 期末规模。仅保留期初与期末均符合条件、窗口内每天都有净值和估计的 ${T(group.n)} 只。两种权重口径共用相同样本，规模权重不随行情变动。</p>
+       <p class="sm-definition">总股票仓位为 A 股与港股相加，占基金净资产。${valid(smPair().endUnmapped)?`A 股估计含未映射项及未知残余，期末两项合计占净资产 ${smPct(smPair().endUnmapped)}。`:''}季度披露均值为事后参照，虚线从可比样本披露齐备后的首个可用交易日起展示。模型使用当日收盘净值，可能漏掉大幅调仓。</p>
+       <p class="sm-definition">${esc(classification.label)} · 分类截至 ${esc(classification.asof)}。另有 ${T(smWin().other??classification.other)} 只未纳入三个子类，仍保留在全部主动权益池。当前目录回看存在存续偏差。模型池含因名称带“量化”“多因子”等字样未进入上方收益分组的基金。</p>
+       <p class="sm-definition">仓位监测按独立交易日区间计算，起止日期见本面板。切换窗口会同步改变上方市场图的观察区间，两个模块的数据截止日可能不同。</p>
+     </details>
+   </div>
+ </div></section>`;
+}
+
+
+function smExport(){
+ const g=smGroup(),series=smPair(),key=smTestKey(),classify=monitor.classification;
+ const records=[
+  ['仓位模型','范围','观察起点','观察终点','权重口径','对应规模报告期','固定样本','有效规模','候选只数','分类日','分类依据'],
+  [monitor.algorithm,g.name,smWin().start,smWin().end,smWeights[sm.weight],g.period,g.n,g.known,g.pool,classify.asof,classify.label],
+  ['使用限制','收盘后估计，当前目录回看，季报均值为事后参照，不作为事前预测。'],
+  ['期末 A 股中的未映射及未知残余占净资产%',smPcValue(series.endUnmapped)],
+  ...smAlerts().map(v=>['单日总仓变化',v.date,'更新披露信息的基金数',v.updated,'该组贡献百分点',smPcValue(v.contribution)]),
+  [],['季报日期','最晚可得日','可比基金数','披露总仓均值%','同样本最新估计%'],
+  [g.anchorPeriod,g.anchorKnown,g.anchorN,smPcValue(series.anchor),smPcValue(series.anchorEstimate)],
+  [],['估计日期','总股票仓位%','A 股仓位%','港股仓位%','单日变化待核查'],
+  ...series.points.map(([d,t,a,h])=>[d,t*100,a*100,h*100,smAlerts().some(v=>v.date===d)?'是':'否']),
+  [],['范围','区间','起点','终点','期初规模报告期','候选只数','可配对只数','期初总仓%','期末总仓%','变化百分点'],
+  ...smGroups.flatMap(id=>Object.keys(smPeriods).map(term=>{
+   const win=monitor.windows[term],group=win.groups[id],pair=group[sm.weight];
+   return [group.name,smPeriods[term],win.start,win.end,group.period,group.pool,group.n,
+     pair.points[0][1]*100,pair.points.at(-1)[1]*100,smChange(pair)*100];
+  })),
+  [],['中信一级行业','期初占映射行业%','期末占映射行业%','价格推动百分点','剩余变化百分点','总变化百分点'],
+  ...smRank(sm.order).map(row=>[row.name,...['start','end','passive','residual','total'].map(p=>row[p]*100)])
+ ];
+ function smPcValue(x){return valid(x)?x*100:null}
+ const periods=smHistory();
+ if(periods.length){
+   records.push([],['全市场披露核验','全部主动权益',smWeights[sm.weight],smTrace.algorithm,'历史快照回放，未完整核实历史首发时间。'],
+     ['报告期','实际估计日','起始日','期初可得规模报告期','配对只数','估计%','披露%','有向偏差百分点','绝对误差百分点','沿用估计日最近披露误差百分点','沿用期初最近披露误差百分点','单只平均绝对误差百分点','误差缩小百分点','95% 下限','95% 上限'],
+     ...periods.map(p=>{const r=p[key];return [p.date,p.estimateDay,p.start,p.weightReport,p.n,r.estimate,r.actual,r.bias,r.absError,r.latestKnownError,r.staticError,r.individual,r.gain,...r.ci]}),
+     [],['报告期','行业配对只数','30 行业净值口径 MAE 百分点','单只平均 MAE 百分点','误差缩小百分点','95% 下限','95% 上限'],
+     ...periods.filter(p=>p.industry?.[key]).map(p=>{const r=p.industry[key];return [p.date,p.industry.n,r.mae,r.individual,r.gain,...r.ci]}));
+ }
+ const cell=v=>{
+   if(v==null)return '';
+   if(typeof v==='number')return valid(v)?String(v):'';
+   const s=String(v);
+   return '"'+(/^\s*[=+\-@]/.test(s)?"'":'')+s.replaceAll('"','""')+'"';
+ };
+ const csv=records.map(row=>row.map(cell).join(',')).join('\r\n');
+ const a=document.createElement('a');
+ const url=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8;'}));
+ a.href=url;a.download=[g.name,monitor.algorithm,smWeights[sm.weight],period,monitor.end].join('-')+'.csv';
+ a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
+}
+let disconnectStock=()=>{};
+function wireStock(){
+ disconnectStock();
+ const svg=$('#stock-cross');if(!svg)return;
+ const series=smPair(),points=series.points,last=points.length-1,pos=sm.metric+1;
+ const values=points.map(r=>r[pos]),anchor=pos===1&&valid(series.anchor)?series.anchor:null;
+ const firstKnown=anchor===null?-1:points.findIndex(row=>row[0]>=smGroup().anchorKnown);
+ const extrema=firstKnown<0?values:[...values,anchor];
+ const low=Math.min(...extrema),high=Math.max(...extrema),band=Math.max(.001,high-low);
+ const raw=band/4,unit=10**Math.floor(Math.log10(raw)),step=unit*([1,2,2.5,5,10].find(x=>x>=raw/unit)||10);
+ const bottom=Math.max(0,Math.floor((low-band*.07)/step)*step),top=Math.ceil((high+band*.07)/step)*step;
+ const [left,upper]=[63,15],clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+ let at=last,pinned=last,capture=null,renderedWidth=0,renderedHeight=0;
+ let lower,right,gridLayer,hair,vert,flat,dot,xBadge,yBadge;
+ const x=i=>left+i*(right-left)/last,y=v=>lower-(v-bottom)*(lower-upper)/(top-bottom);
+ const steps=[...root.querySelectorAll('[data-stock-step]')];
+ const show=(i,active)=>{
+   at=clamp(i,0,last);
+   const row=points[at],xx=x(at),yy=y(row[pos]);
+   const badgeX=clamp(xx,left+30,right-6),badgeY=clamp(yy,upper,lower);
+   hair.setAttribute('display',active?'inline':'none');
+   for(const key of ['x1','x2'])vert.setAttribute(key,xx);
+   for(const key of ['y1','y2'])flat.setAttribute(key,yy);
+   dot.setAttribute('cx',xx);dot.setAttribute('cy',yy);
+   xBadge.setAttribute('transform',`translate(${badgeX},${lower+22})`);
+   yBadge.setAttribute('transform',`translate(0,${badgeY})`);
+   xBadge.querySelector('text').textContent=date(row[0]);yBadge.querySelector('text').textContent=smPct(row[pos]);
+   gridLayer.querySelectorAll('text').forEach(t=>{
+     const collide=t.dataset.tick==='x'?Math.abs(Number(t.getAttribute('x'))-badgeX)<57:Math.abs(Number(t.getAttribute('y'))-4-badgeY)<18;
+     t.style.visibility=active&&collide?'hidden':'visible';
+   });
+   $('[data-stock-day]').textContent=row[0];
+   $('[data-stock-tracking]').textContent=active?'十字线读数':smPeriods[period]+'期末估计';
+   const spoken=smMetrics.map((label,j)=>{
+     const val=smPct(row[j+1]),delta=row[j+1]-points[0][j+1];
+     const b=$('[data-stock-read="'+j+'"]'),d=b.nextElementSibling;
+     b.textContent=val;d.firstElementChild.textContent=smMove(delta);d.className='sm-change '+tint(delta);
+     return label+' '+val;
+   });
+   svg.setAttribute('aria-valuenow',String(at+1));
+   svg.setAttribute('aria-valuetext',row[0]+'，'+spoken.join('，'));
+   steps.forEach(b=>{b.disabled=Number(b.dataset.stockStep)<0?at===0:at===last});
+ };
+ function layout(){
+   const width=svg.clientWidth||540,height=svg.clientHeight||215;
+   if(renderedWidth===width&&renderedHeight===height)return;
+   renderedWidth=width;renderedHeight=height;right=width-25;lower=height-36;
+   svg.setAttribute('viewBox',`0 0 ${width} ${height}`);
+   const grid=[],n=Math.round((top-bottom)/step);
+   for(let i=0;i<=n;i++){
+     const val=bottom+i*step,yy=y(val);
+     grid.push(`<line x1="${left}" x2="${right}" y1="${yy}" y2="${yy}" stroke="#e8e4de"/><text data-tick="y" x="${left-7}" y="${yy+4}" text-anchor="end">${Number((val*100).toFixed(3))}%</text>`);
+   }
+   const groups=Math.min(4,Math.max(1,Math.floor((right-left)/82)),last);
+   for(let i=0;i<=groups;i++){
+     const j=Math.round(last*i/groups);
+     grid.push(`<text data-tick="x" x="${x(j)}" y="${lower+26}" text-anchor="middle">${date(points[j][0])}</text>`);
+   }
+   const marks=pos===1?smAlerts().map(evt=>{
+     const i=points.findIndex(row=>row[0]===evt.date);
+     return i<0?'':`<circle data-stock-warning cx="${x(i)}" cy="${y(points[i][pos])}" r="5" stroke="#a75a13" stroke-width="2" fill="#fff6e8"/>`;
+   }).join(''):'';
+   const line=points.map((r,j)=>x(j).toFixed(2)+','+y(r[pos]).toFixed(2)).join(' ');
+   svg.innerHTML=`<g class="sm-grid">${grid.join('')}</g>
+    ${firstKnown>=0?`<line data-stock-reference x1="${x(firstKnown)}" x2="${right}" y1="${y(anchor)}" y2="${y(anchor)}" stroke="#ad7337" stroke-width="1.6" stroke-dasharray="6 4"/>`:''}
+    <polyline data-stock-line points="${line}" stroke="${color[sm.metric]}" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round" fill="none"/>
+    ${marks}<g class="sm-guide" display="none" pointer-events="none"><line y1="${upper}" y2="${lower}"/><line x1="${left}" x2="${right}"/>
+     <g class="sm-x"><rect x="-30" y="-9" width="60" height="18" rx="3"/><text text-anchor="middle" y="4"/></g>
+     <g class="sm-y"><rect x="0" y="-9" width="60" height="18" rx="3"/><text text-anchor="end" x="55" y="4"/></g>
+    </g>
+    <circle class="sm-dot" r="4.5" fill="${color[sm.metric]}" stroke="white" stroke-width="1.5"/>`;
+   gridLayer=svg.querySelector('.sm-grid');hair=svg.querySelector('.sm-guide');dot=svg.querySelector('.sm-dot');
+   [vert,flat]=hair.querySelectorAll('line');xBadge=hair.querySelector('.sm-x');yBadge=hair.querySelector('.sm-y');
+   show(at,at!==last);
+ }
+ layout();
+ const observer=new ResizeObserver(()=>{if(svg.isConnected)layout();else observer.disconnect()});
+ observer.observe(svg);
+ disconnectStock=()=>observer.disconnect();
+ function point(e){
+   const box=svg.getBoundingClientRect();
+   return Math.round((e.clientX-box.left-left)/(right-left)*last);
+ }
+ function select(i){pinned=clamp(i,0,last);show(pinned,pinned!==last)}
+ svg.addEventListener('pointerdown',e=>{
+   if(!e.isPrimary||e.button!==0)return;
+   capture=e.pointerId;svg.setPointerCapture(e.pointerId);show(point(e),true);
+ });
+ svg.addEventListener('pointermove',e=>{if(e.isPrimary&&(e.pointerType==='mouse'||capture===e.pointerId))show(point(e),true)});
+ svg.addEventListener('pointerup',e=>{if(capture===e.pointerId){select(point(e));capture=null;}});
+ svg.addEventListener('pointercancel',()=>{capture=null;select(pinned)});
+ svg.addEventListener('pointerleave',e=>{if(capture===null&&e.pointerType==='mouse')select(pinned)});
+ svg.addEventListener('keydown',e=>{
+   const next={Home:0,End:last,ArrowLeft:at-1,ArrowRight:at+1,ArrowDown:at-1,ArrowUp:at+1,Escape:last};
+   if(Object.hasOwn(next,e.key)){e.preventDefault();select(next[e.key]);}
+ });
+ steps.forEach(b=>b.addEventListener('click',()=>{
+   const inc=Number(b.dataset.stockStep);select(inc?at+inc:last);
+   if(b.disabled)svg.focus({preventScroll:true});
+ }));
+}
+function smAction(b){
+ if(b.hasAttribute('data-stock-jump')){
+   $('#stock-title')?.focus({preventScroll:true});$('#stock-monitor')?.scrollIntoView({block:'start'});return;
+ }
+ if(b.hasAttribute('data-stock-check')){
+   const details=$('[data-stock-history]');
+   if(details){details.open=true;const summary=details.querySelector('summary');summary.focus({preventScroll:true});summary.scrollIntoView({block:'start'});}
+   return;
+ }
+ if(b.hasAttribute('data-stock-export')){smExport();return;}
+ const area=$('#stock-monitor');if(!area)return;
+ const key=['weight','period','group','metric'].find(t=>b.hasAttribute('data-stock-'+t));
+ if(!key)return;
+ const value=b.getAttribute('data-stock-'+key);
+ if(b.getAttribute('aria-pressed')==='true')return;
+ const position=b.getBoundingClientRect().top;
+ const expanded=[...area.querySelectorAll('details[open]')].map(d=>d.dataset.smExpand).filter(Boolean);
+ if(key==='period')setWindow(value);
+ else{
+   if(key==='group')host.dataset.stockGroup=sm.group=value;
+   if(key==='weight')host.dataset.stockWeight=sm.weight=value;
+   if(key==='metric')sm.metric=Number(value);
+   area.outerHTML=modelOverview();
+   $('.sm-shortcut').outerHTML=smSummary();
+   wireStock();
+ }
+ for(const id of expanded){const d=$('[data-sm-expand="'+id+'"]');if(d)d.open=true}
+ const next=$('[data-stock-'+key+'="'+value+'"]');
+ if(next){
+   next.focus({preventScroll:true});
+   const drift=next.getBoundingClientRect().top-position;
+   if(Math.abs(drift)>1)window.scrollBy({top:drift,behavior:'instant'});
+ }
+}
+
+
 function modelOverview(){
  const equity=k==='equity', win=w();
- if(!(equity?win.equityModels:win.bondModels))return '';
+ if(!(equity?win.equityModels||monitor:win.bondModels))return '';
  const e=win.equityModels, bond=win.bondModels;
  const table=(headers,rows)=>`<div class="tablewrap" tabindex="0" aria-label="可横向滚动的数据表"><table><thead><tr>${headers.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(cells=>`<tr>${cells.map(cell=>`<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
  const unit=v=>valid(v)?v.toFixed(2)+' 年':'—';
@@ -1994,6 +2529,10 @@ function modelOverview(){
   table(['报告期','原报告复核只数','久期偏差','扩展字段只数','扩展字段偏差'],periods.slice().reverse().map(v=>[esc(v.date),T(v.bondN),unit(v.bondBias),T(v.extendedN),unit(v.extendedBias)]))}
   ${note(equity?'30 个已映射 A 股行业权重归一后，与半年报或年报完整持仓比较。配置偏差为各行业权重差绝对值之和的一半。市场汇总会抵消不同基金的偏差。':'偏差为模型估算减披露参照，以年计。原报告组核过双向利率敏感性；扩展组含仅有披露参考字段的基金。样本较少时，市场代表性有限。')}${note('历史核验采用当期可配对样本及同一组规模权重，可能遗漏已退出目录的基金。')}</details>`:'';
  if(equity){
+  if(monitor){
+    const prior=smLegacy(periods);
+    return smReady()?smPanel(prior):box('公募主动权益股票总仓位监测','本批仓位数据不完整，暂不展示估计。',prior);
+  }
   const rows=e.rows.map(x=>[esc(x.name),pc(x.start,false),pc(x.end,false),pp(x.passive),pp(x.residual),pp(x.total)]);
   const leaders=e.rows.slice(0,3).map(r=>esc(r.name)+' '+pc(r.end,false)).join('、');
   return box('主动权益基金的行业配置怎样变化？',leaders?'占已映射 A 股行业的期末模型权重前三为'+leaders+'。':'本窗口缺少两端均可核验的模型样本。',
@@ -2001,13 +2540,13 @@ function modelOverview(){
    (rows.length?`<details><summary>查看全部 ${rows.length} 个行业</summary>${table(['中信一级行业','期初','期末','价格推动','剩余变化','总变化'],rows)}</details>`:'')+
    note(scope+' 模型池涵盖当前有效的主动权益基金，含因名称带“量化”“多因子”等字样而未进入收益分组的基金。价格推动按期初持仓随行业行情漂移估算，剩余变化含模型误差，无法据此确认基金买卖。')+backtest);
  }
- const periodText=durationWindow?('久期区间 '+durationWindow.start+' 至 '+durationWindow.end+(durationWindow.end!==data.end?' · 晚于此日的估计待补。':'。')):'';
+ const periodText=durationWindow?('久期区间 '+durationWindow.start+' 至 '+durationWindow.end+(durationWindow.end!==data.end?' · 后续交易日的久期估计待补，自动更新会在数据齐备后续算。':'。')):'';
  return box('纯债基金的久期拉长还是缩短？',periodText+scope,
    table(['基金范围','期初久期','期末久期','变化','有效 / 候选'],bond.map(r=>[esc(r.type),unit(r.start),unit(r.end),unit(valid(r.start)&&valid(r.end)?r.end-r.start:null),T(r.n)+' / '+T(r.pool)]))+
    note('久期越长，利率变动对净值的影响通常越大。数值来自每日净值模型，缺少规模或任一端估算的基金不参与均值。')+backtest);
 }
 function methods(){
- return `<details><summary>数据来源、样本与计算方法</summary><p class="detailscopy">目录截至 ${data.asof}。同类收益使用列表当前可见且有效的代表份额，按产品 ID 去重。近一月、近三月按日历回推，取对应日期前一个交易日收盘为起点，计入对应日的涨跌。基金、指数和行业共用图上标注的起止日。基金任一端缺少有效复权净值时不纳入分组。各基金等权，当前名单回看，含存续偏差。分组按收益从高到低均分五组，同收益按代码排序；中间六成显示第20与第80百分位。</p><p class="detailscopy">市场使用本站行情缓存。股票指数为价格涨跌，普通债为财富回报；恒生指数按港元。行业按历史中信一级行业归属，逐日对有复权行情的 A 股等权后复利。季报行业统计仅覆盖披露重仓股，以基金净资产为分母；已披露组内按基金等权。本窗口权益重仓报告期 ${w().period}，债券基金仓位报告期 ${w().bondPeriod}。按期初已公告或已入库数据统计。持仓、市场行情与净值均来自本项目，股票仓位只在适用的分组研究中出现。</p></details>`;
+ return `<details><summary>数据来源、样本与计算方法</summary><p class="detailscopy">目录截至 ${data.asof}。同类收益使用列表当前可见且有效的代表份额，按产品 ID 去重。近一月、近三月按日历回推，取对应日期前一个交易日收盘为起点，计入对应日的涨跌。基金、指数和行业共用图上标注的起止日。基金任一端缺少有效复权净值时不纳入分组。各基金等权，当前名单回看，含存续偏差。分组按收益从高到低均分五组，同收益按代码排序；中间六成显示第20与第80百分位。</p><p class="detailscopy">市场使用本站行情缓存。股票指数为价格涨跌，普通债为财富回报；恒生指数按港元。行业按历史中信一级行业归属，逐日对有复权行情的 A 股等权后复利。季报行业统计仅覆盖披露重仓股，以基金净资产为分母；已披露组内按基金等权。本窗口权益重仓报告期 ${w().period}，债券基金仓位报告期 ${w().bondPeriod}。按期初已公告或已入库数据统计。持仓、市场行情与净值均来自本项目，股票仓位只在适用的分组研究中出现。${k==='equity'&&smReady()?'仓位监测的日期与样本另见对应面板。':''}</p></details>`;
 }
 function draw(){
  const d=w(); if(k==='equity'&&!industry)industry=focusIndustry();
@@ -2016,15 +2555,15 @@ function draw(){
  root.querySelector('.seg').innerHTML=Object.entries({'1w':'近一周','1m':'近一月','3m':'近三月'}).map(([id,label])=>`<button data-win="${id}" aria-pressed="${id===period}">${label}</button>`).join('');
  $('#title').textContent=k==='hybrid'?'混合债基 · 选择研究类别':funds[k]+'市场概览';const catalogDate=window.FUND_DASHBOARD_CATALOG?.as_of || window.FUND_HOME_FIRST_PAGE?.as_of || window.FUND_HOME_PERFORMANCE?.as_of || data.asof;
  $('#dates .date-window').textContent=d.start+' 至 '+data.end;
- $('#dates .date-status').textContent=[catalogDate>data.end?'目录截至 '+catalogDate+'，概览等待同期数据':'',k==='pure'&&d.bondModelWindow?.end<data.end?'久期至 '+d.bondModelWindow.end+'，等待因子数据':''].filter(Boolean).join(' · ');
+ $('#dates .date-status').textContent=[catalogDate>data.end?(k==='equity'&&smReady()?'目录截至 '+catalogDate+'，仓位监测截至 '+monitor.end:'目录截至 '+catalogDate+'，概览等待同期数据'):'',k==='pure'&&d.bondModelWindow?.end<data.end?'久期至 '+d.bondModelWindow.end+'，等待因子数据':''].filter(Boolean).join(' · ');
  if(k==='hybrid'){
    $('#body').innerHTML=searchBox()+subtype()+market()+methods();
  }else{
    const companion=k==='equity'?sectors():debtMarket();
    const list='';
-   $('#body').innerHTML=top()+searchBox()+`<div class="grid">${market()}${companion}</div>`+(k==='equity'?equityEvidence():debtEvidence())+((k==='equity'||k==='pure')?modelOverview():'')+list+methods();
+   $('#body').innerHTML=top()+smSummary()+searchBox()+`<div class="grid">${market()}${companion}</div>`+(k==='equity'?equityEvidence():debtEvidence())+((k==='equity'||k==='pure')?modelOverview():'')+list+methods();
  }
- wireMarket();
+ wireMarket();wireStock();
  if(chosen){$('#lookup').value=chosen;showSearch(chosen);}
 }
 function setWindow(next){
@@ -2042,6 +2581,7 @@ function updateIndustry(n,source){
 }
 root.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
+ if(b.closest('#stock-monitor,.sm-shortcut')){smAction(b);return;}
  const id=b.dataset.tab||b.dataset.sub||b.dataset.jump;
  if(id){
    if(id!==k){onSubtype({first:'primary_bond',second:'secondary_bond',hybrid:'all'}[id], b.dataset.carry||'');return;}
@@ -2053,6 +2593,7 @@ root.addEventListener('click',e=>{
  else if(b.id==='example'||b.dataset.find){chosen=b.dataset.q||b.dataset.find;$('#lookup').value=chosen;showSearch(chosen);}
 });
 root.addEventListener('change',e=>{
+ if(e.target.hasAttribute('data-stock-sort')){sm.order=e.target.value;$('[data-stock-rows]').innerHTML=smSectorTable();return;}
  if(e.target.id==='holding-metric'){
    holdingSelection[k]=e.target.value;
    root.querySelectorAll('[data-holding-metric]').forEach(cell=>cell.toggleAttribute('data-mobile-omit',cell.dataset.holdingMetric!==e.target.value));
@@ -2218,6 +2759,116 @@ let researchSummaryPromise = null;
 let researchSummaryError = null;
 let listRenderRequest = 0;
 const initialListQuery = new URLSearchParams(window.location.search);
+
+// Only the active-equity page has a second market tab. Its assets are fetched on first use.
+window.EquityIndustryTabs = (() => {
+  const section=document.getElementById('home-market-research');
+  const tabs=document.getElementById('equity-market-switch');
+  const market=document.getElementById('category-market-content');
+  const view=document.getElementById('industry-allocation-view');
+  if(!tabs||!section||!market||!view)return null;
+  const buttons=[...tabs.querySelectorAll('button')];
+  let selected=initialListQuery.get('category')==='active-equity'&&initialListQuery.get('view')==='industries';
+  if(selected)initialListQuery.set('view',initialListQuery.get('fundView')||'performance');
+  const lazy=(src,label,read)=>{
+    let pending,attempt=0;
+    return ()=>pending||(pending=loadHomepageScript(src+(attempt++?'&_retry='+Date.now():''),label,read,{timeout:30000,retry:false})
+      .catch(error=>{pending=null;throw error}));
+  };
+  const moduleReady=lazy('industry-allocation.js?v=8c6acf27250b','行业全景组件',
+    ()=>typeof window.IndustryAllocation?.mount==='function'&&window.IndustryAllocation);
+  const dataReady=lazy('https://fund-research-dashboard-gy-2026.oss-cn-hongkong.aliyuncs.com/data/fund_dashboard/industry-allocation-data.js?v='+new Date().toISOString().replace(/\D/g,'').slice(0,12),'行业配置数据',
+    ()=>{
+      const value=window.FUND_INDUSTRY_ALLOCATION;
+      const stock=(window.FUND_HOME_MARKET_CHARTS||window.FUND_CATEGORY_MARKET)?.stockMonitor;
+      if (!value || value.schema!==1 || !value.algorithm || !/^[a-f0-9]{64}$/.test(value.inputSignature) ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(value.end) || value.names?.length!==30 ||
+          !['1w','1m','3m'].every(k=>value.windows?.[k]?.dates?.at(-1)===value.end)) return null;
+      if (stock && ['end','algorithm','inputSignature'].some(key=>stock[key]!==value[key])) return null;
+      return value;
+    });
+  let cleanup=null;
+  function dispose(){
+    if(cleanup){try{cleanup()}catch(error){console.warn('行业全景清理未完成',error)}cleanup=null}
+    view.replaceChildren();
+    view.removeAttribute('aria-busy');
+    delete view.dataset.state;
+  }
+  async function enter(){
+    if(view.dataset.state)return;
+    const slot=document.createElement('div'),status=document.createElement('p');
+    slot.id='industry-allocation-host';
+    status.className='industry-load';status.setAttribute('role','status');
+    status.textContent='正在读取行业配置…';
+    view.dataset.state='loading';view.setAttribute('aria-busy','true');
+    view.replaceChildren(status,slot);
+    try{
+      const [api,payload]=await Promise.all([moduleReady(),dataReady()]);
+      if(!slot.isConnected)return;
+      status.remove();
+      const release=api.mount(slot,payload);
+      cleanup=typeof release==='function'?release:null;
+      if(!slot.shadowRoot?.querySelector('.i'))throw new Error('行业全景初始化未完成');
+      view.dataset.state='ready';
+      view.setAttribute('aria-busy','false');
+    }catch(error){
+      if(!slot.isConnected)return;
+      slot.remove();view.dataset.state='error';view.setAttribute('aria-busy','false');
+      status.textContent='行业全景暂时无法显示，可重试或切回市场概览。';
+      const retry=document.createElement('button');
+      retry.type='button';retry.textContent='重新加载';retry.id='industry-retry';
+      retry.addEventListener('click',()=>{
+        buttons[1].focus({preventScroll:true});dispose();enter();
+      });
+      view.replaceChildren(status,retry);
+    }
+  }
+  function refresh(enabled){
+    if(!enabled)selected=false;
+    tabs.hidden=!enabled;
+    section.toggleAttribute('data-equity-tabs',enabled);
+    section.toggleAttribute('data-industry-view',selected);
+    if(enabled){
+      market.setAttribute('role','tabpanel');
+      market.setAttribute('aria-labelledby',buttons[0].id);
+    }else{
+      market.removeAttribute('role');
+      market.removeAttribute('aria-labelledby');
+    }
+    buttons.forEach((b,i)=>{
+      const current=selected===(i===1);
+      b.setAttribute('aria-selected',String(current));
+      b.tabIndex=current?0:-1;
+    });
+    market.hidden=selected;
+    view.hidden=!selected;
+    if(selected)enter();
+    else if(view.dataset.state)dispose();
+    return selected;
+  }
+  function choose(i){
+    if(tabs.hidden||selected===(i===1))return;
+    selected=i===1;
+    updateViewPanels();saveListQuery();
+  }
+  buttons.forEach((button,i)=>button.addEventListener('click',()=>choose(i)));
+  tabs.addEventListener('keydown',event=>{
+    const i=buttons.indexOf(event.target);
+    if(i<0||event.altKey||event.metaKey||event.ctrlKey)return;
+    const next={Home:0,End:1,ArrowLeft:1-i,ArrowRight:1-i}[event.key];
+    if(!Number.isInteger(next))return;
+    event.preventDefault();buttons[next].focus();choose(next);
+  });
+  function write(values){
+    if(selected&&activeCategory==='active-equity'&&!isHistoricalDate()){
+      if(values.view!=='performance')values.fundView=values.view;
+      values.view='industries';
+    }
+  }
+  return {refresh,write};
+})();
+
+
 const searchTextByCode = new Map();
 let searchLifecycleData = null;
 const searchAliasesByCode = new Map();
@@ -3377,6 +4028,7 @@ function saveListQuery() {
   if (!catalog) return;
   const params = new URLSearchParams();
   const values = {marketPeriod:document.querySelector('#category-market-content')?.dataset?.period || (typeof initialListQuery!=='undefined' && ['1w','1m','3m'].includes(initialListQuery.get('marketPeriod')) ? initialListQuery.get('marketPeriod') : ''),compare:[...selectedComparisonCodes].join(','),pool:lifecyclePoolScope,industryView:IndustryBars.level,q:search.value.trim(), category:activeCategory, period:listPeriodMode, page:String(currentPage), size:fundSizeFilterState, filterPeriod:jointFilterPeriod, minReturn:minimumReturnFilter, maxDrawdown:maximumDrawdownFilter, subtype:filter.value, profile:activeEquityProfileFilter, sort:sortState.key||"", metric:sortState.metric, dir:classificationRankState.name?classificationRankState.direction:sortState.direction, industry:classificationRankState.name, level:classificationRankState.level, view:listView, perPage:String(PAGE_SIZE), columns:[...hiddenDecisionColumns].join(','), age:ageFilter, data:dataFilter, navDate:navDateScope};
+  window.EquityIndustryTabs?.write(values);
   for (const [key,value] of Object.entries(values)) if(value && (value!=="all" || key==="navDate") && !(key==="page"&&value==="1")) params.set(key,value);
   try { if (window.location.search !== '?'+params) history.replaceState(null,"",`${window.location.pathname}?${params}${window.location.hash}`); } catch (_) { /* file-only viewers may forbid history changes */ }
 }
@@ -4246,19 +4898,20 @@ function updateViewPanels(){
     disclosure.hidden = !['pure-bond','hybrid-bond','convertible-bond','active-equity'].includes(activeCategory);
     disclosure.dataset.pendingGroup = marketKey === 'hybrid-bond' ? 'mixed' : 'funds';
     const context = document.querySelector('#category-market-content');
-    if (context && !disclosure.hidden) CategoryMarket.update(context, marketKey, isHistoricalDate() ? chosenNavDate() : '', catalog?.generated_at, value => {
+    const onIndustry = window.EquityIndustryTabs?.refresh(marketKey==='active-equity'&&!isHistoricalDate());
+    if (context && !disclosure.hidden && !onIndustry) CategoryMarket.update(context, marketKey, isHistoricalDate() ? chosenNavDate() : '', catalog?.generated_at, value => {
       filter.value = value;
       filter.dispatchEvent(new Event('change', {bubbles:true}));
     }, activeCategory === 'pure-bond' ? {pure_bond_long:'中长期纯债',pure_bond_short:'短期纯债'}[filter.value] : null);
     const more = document.querySelector('#market-specialist');
     if (more) {
-      more.hidden = disclosure.hidden || marketKey === 'hybrid-bond' || isHistoricalDate();
+      more.hidden = disclosure.hidden || marketKey === 'hybrid-bond' || isHistoricalDate() || Boolean(onIndustry);
       updateMarketSpecialist(more, marketKey);
     }
     if (!disclosure.hidden && disclosure.dataset.category !== marketKey) {
       disclosure.dataset.category = marketKey;
       const title = activeCategory === 'hybrid-bond' && filter.value === 'all' ? '混合债基市场（一级 / 二级）' : marketKey === 'primary-bond' ? '一级债基市场' : marketKey === 'secondary-bond' ? '二级债基市场' : `${CATEGORY_LABELS[activeCategory]}市场`;
-      document.querySelector('#home-market-summary').textContent = `${title}概览`;
+      document.querySelector('#home-market-summary').textContent = window.EquityIndustryTabs&&marketKey==='active-equity'?'主动权益基金':`${title}概览`;
     }
   }
   if(catalog?.homePerformance || viewMetricsPromise||viewMetricsError||window.FUND_VIEW_METRICS?.catalog_generated_at===catalog?.generated_at)return;
@@ -4708,7 +5361,7 @@ function bindFundComparisonSelection() {
       ${latest('持股走势行情',modules.priceAt)}${latest('基金披露画像',modules.profileAt)}</div>
       ${disclosureRows?`<details class="wb-reports"><summary>查看披露进度${reports.assets?.unresolved?' · 季度资产配置仍待核 '+count(reports.assets.unresolved):''}</summary>
         ${disclosureRows}<p>各模块的适用范围不同。已处理含经核实无持仓、无需查询等情形，不等同于实际有持仓的基金数量。</p></details>`:''}
-      ${missing.length?`<p class="wb-caution">纯债因子待补齐 · ${missing.map(c=>esc(c)+(d.missingFactors[c]?'（至 '+esc(d.missingFactors[c])+'）':'')).join('、')}。久期使用上次通过核对的结果。</p>`:''}
+      ${missing.length?`<p class="wb-caution">纯债久期已算至 ${esc(d.layers.duration.end||'待核')}。${missing.map(c=>(c==='CBA26401.CS'?'二级资本债指数 ':'')+esc(c)+(d.missingFactors[c]?'（行情至 '+esc(d.missingFactors[c])+'）':'')).join('、')} 后续行情待补，自动更新将继续重试。</p>`:''}
       <p class="wb-dialog-foot">${count(d.discontinuous)} 只基金的归因历史有缺口，仅在连续区间内累计。仓位是模型估计，完整持仓以基金公告为准。此处日期指观察日，各模块发布时刻可能不同。</p>`;
   }
   function refresh(force=false) {
